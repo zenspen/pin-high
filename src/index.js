@@ -134,6 +134,36 @@ async function stats(env, id) {
   });
 }
 
+// Shared hole map per course: tee spot, green center and green outline. Newest edit wins; everyone gets it.
+const pt = v => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) && Math.abs(v[0]) <= 90 && Math.abs(v[1]) <= 180 ? [+v[0].toFixed(7), +v[1].toFixed(7)] : null;
+async function getMap(env, course) {
+  const rows = (await env.DB.prepare('SELECT hole, tee, gc, gp, by_name, updated FROM course_holes WHERE course = ?').bind(course).all()).results;
+  return json({ holes: rows.map(r => ({ hole: r.hole, tee: JSON.parse(r.tee || 'null'), gc: JSON.parse(r.gc || 'null'), gp: JSON.parse(r.gp || 'null'), by: r.by_name, updated: r.updated })) });
+}
+async function putMap(req, env, course) {
+  const b = await body(req);
+  const me = await auth(env, b);
+  if (!me) return json({ error: 'Profile required' }, 401);
+  const items = (Array.isArray(b.items) ? b.items : []).slice(0, 40), stmts = [];
+  for (const it of items) {
+    const hole = num(it.hole, 1, 36); if (!hole) continue;
+    const tee = it.tee ? pt(it.tee) : null, gc = it.gc ? pt(it.gc) : null;
+    let gp = Array.isArray(it.gp) ? it.gp.slice(0, 300).map(pt) : null;
+    if (gp && (gp.some(x => !x) || gp.length < 3)) gp = null;
+    if (!tee && !gc) continue;
+    const up = Math.min(num(it.updated, 0, 9e15) || Date.now(), Date.now() + 60000);
+    stmts.push(env.DB.prepare(`INSERT INTO course_holes (course, hole, tee, gc, gp, by_id, by_name, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(course, hole) DO UPDATE SET tee = COALESCE(excluded.tee, course_holes.tee),
+        gc = CASE WHEN excluded.gc IS NULL THEN course_holes.gc ELSE excluded.gc END,
+        gp = CASE WHEN excluded.gc IS NULL THEN course_holes.gp ELSE excluded.gp END,
+        by_id = excluded.by_id, by_name = excluded.by_name, updated = excluded.updated
+      WHERE excluded.updated > course_holes.updated`)
+      .bind(course, hole, tee && JSON.stringify(tee), gc && JSON.stringify(gc), gp && JSON.stringify(gp), me.id, me.name, up));
+  }
+  if (stmts.length) await env.DB.batch(stmts);
+  return getMap(env, course);
+}
+
 export default {
   async fetch(req, env) {
     const url = new URL(req.url), p = url.pathname, m = req.method;
@@ -143,6 +173,10 @@ export default {
         let x;
         if ((x = p.match(/^\/api\/profile\/([\w-]{8,64})\/stats$/)) && m === 'GET') return await stats(env, x[1]);
         if (p === '/api/round' && m === 'POST') return await createRound(req, env);
+        if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/map$/))) {
+          if (m === 'GET') return await getMap(env, x[1]);
+          if (m === 'POST') return await putMap(req, env, x[1]);
+        }
         if ((x = p.match(/^\/api\/round\/([A-Z0-9]{4,6})(\/(join|scores|finish))?$/))) {
           const code = x[1], act = x[3];
           if (!act && m === 'GET') { const d = await roundData(env, code); return d ? json(d) : json({ error: 'No round with that code' }, 404); }

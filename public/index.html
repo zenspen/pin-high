@@ -337,6 +337,8 @@ function setCourse(c,silent){C=c;OV=LS.get('over.'+c.key,{});hzCache={};LS.set('
   $('#picker').hidden=true;
   if(!silent){hi=Math.min(round.hole||0,c.holes.length-1);drawHole(true)}else{drawHole(false)}
   prefetchElev();loadWx();
+  let mk=0;Object.values(OV).forEach(o=>{if(o&&!o.auto&&(o.tee||o.gc)&&!o.updated){o.updated=Date.now();o.dirty=1;mk++}});if(mk)LS.set('over.'+c.key,OV);
+  pullMap();
   const unm=c.holes.filter((b,i)=>!H(i).gc).length;drawHole(false);
   if(am&&am!==LS.get('amc.'+c.key,0)){LS.set('amc.'+c.key,am);toast('Auto-mapped '+am+' holes from the course map. Glance at each green outline as you go.',null,null,6000)}
   else if(!silent&&unm&&!c.greens.length)toast('This course has no greens on the map yet. On each tee, tap "I\'m on the tee".',null,null,6000);
@@ -374,13 +376,32 @@ function quickTee(){const P=me.pos||pos();if(!P){toast('No GPS fix yet');return}
   const ys=C.tees&&C.tees[S.tee]?[C.tees[S.tee][hi]/YD]:yardsAll(hi);const used=usedGreens(n);const c=[];
   if(ys.length)for(let k=0;k<C.greens.length;k++){if(used.has(k))continue;const d=dist(P,gCent(k));c.push({k,e:Math.min(...ys.map(y=>Math.abs(d-y)))})}
   c.sort((a,b)=>a.e-b.e);const tol=Math.max(18,.06*(ys[0]||0));const fit=c.filter(x=>x.e<tol+15);
-  if(c.length&&c[0].e<tol&&(!c[1]||c[1].e-c[0].e>15)){const k=c[0].k;OV[n]={tee:P,gc:gCent(k),gp:C.greens[k]};autoMap();LS.set('over.'+C.key,OV);hzCache={};elevOf(P).then(()=>render());drawHole(true);toast('Hole '+n+' mapped. Green matched from the scorecard.');return}
-  OV[n]={tee:P};LS.set('over.'+C.key,OV);showTab('play');editing={step:'green',tee:P,gc:null,gp:[],cands:fit.map(x=>x.k)};drawHole(false);map.setView(P,16.3);editBanner();drawEdit();
+  if(c.length&&c[0].e<tol&&(!c[1]||c[1].e-c[0].e>15)){const k=c[0].k;OV[n]={tee:P,gc:gCent(k),gp:C.greens[k]};touchOV(n);autoMap();LS.set('over.'+C.key,OV);hzCache={};elevOf(P).then(()=>render());drawHole(true);toast('Hole '+n+' mapped. Green matched from the scorecard.');return}
+  OV[n]={tee:P};touchOV(n);LS.set('over.'+C.key,OV);showTab('play');editing={step:'green',tee:P,gc:null,gp:[],cands:fit.map(x=>x.k)};drawHole(false);map.setView(P,16.3);editBanner();drawEdit();
   toast(fit.length?'Tee saved. Tap your green (bright outline).':'Tee saved. Now tap the green.')}
 let onGreenN=0;
 function autoGreenCapture(){if(!C||editing||preview||!C.greens.length)return;const h=H();if(h.gc)return;const P=me.pos;const used=usedGreens(h.n);
   let k=-1;for(let j=0;j<C.greens.length;j++)if(!used.has(j)&&inPoly(P,C.greens[j])){k=j;break}
-  if(k<0){onGreenN=0;return}if(++onGreenN<3)return;onGreenN=0;const o=OV[h.n]||{};OV[h.n]={tee:o.tee||h.tee||null,gc:gCent(k),gp:C.greens[k]};autoMap();LS.set('over.'+C.key,OV);hzCache={};drawHole(false);toast('Green saved for hole '+h.n+'. Next round it\'s mapped.')}
+  if(k<0){onGreenN=0;return}if(++onGreenN<3)return;onGreenN=0;const o=OV[h.n]||{};OV[h.n]={tee:o.tee||h.tee||null,gc:gCent(k),gp:C.greens[k]};touchOV(h.n);autoMap();LS.set('over.'+C.key,OV);hzCache={};drawHole(false);toast('Green saved for hole '+h.n+'. Next round it\'s mapped.')}
+
+/* ---------- shared hole map: everyone's tee and green edits sync to everyone ---------- */
+function touchOV(n){const o=OV[n];if(!o)return;o.updated=Date.now();o.dirty=1;delete o.auto;LS.set('over.'+C.key,OV);clearTimeout(touchOV.t);touchOV.t=setTimeout(pushMap,800)}
+let mapBusy=false;
+async function pushMap(){if(!C||!PROF||!PROF.id||mapBusy)return;const key=C.key;const items=Object.entries(OV).filter(([n,o])=>o&&o.dirty&&!o.auto).map(([n,o])=>({hole:+n,tee:o.tee||null,gc:o.gc||null,gp:o.gp||null,updated:o.updated}));
+  if(!items.length)return;mapBusy=true;try{const d=await api('course/'+encodeURIComponent(key)+'/map',{items});if(C&&C.key===key){items.forEach(it=>{const o=OV[it.hole];if(o&&o.updated===it.updated)delete o.dirty});mergeMap(d.holes,false)}}catch(e){}mapBusy=false}
+async function pullMap(force){if(!C)return;const key=C.key;try{const r=await fetchT('/api/course/'+encodeURIComponent(key)+'/map',{cache:'no-store'},10000);if(!r.ok)return;const d=await r.json();if(C&&C.key===key)mergeMap(d.holes,force)}catch(e){}pushMap()}
+function mergeMap(list,force){if(!Array.isArray(list)||!C)return;let changed=[],mine=PROF&&PROF.name;
+  list.forEach(r=>{if(!r||!r.hole||r.hole>C.holes.length)return;const o=OV[r.hole];
+    if(o&&!o.auto&&o.dirty&&(o.updated||0)>=r.updated)return;
+    if(!force&&o&&!o.auto&&(o.updated||0)>=r.updated)return;
+    const nw={tee:r.tee||(o&&o.tee)||null,gc:r.gc||(o&&o.gc)||null,gp:r.gc?r.gp:((o&&o.gp)||null),updated:r.updated,by:r.by};
+    if(!nw.gc&&!nw.tee)return;if(o&&!o.auto&&JSON.stringify([o.tee,o.gc,o.gp])===JSON.stringify([nw.tee,nw.gc,nw.gp])){o.updated=r.updated;return}
+    OV[r.hole]=nw;changed.push(r)});
+  if(!changed.length)return;LS.set('over.'+C.key,OV);hzCache={};autoMap();
+  const cur=changed.some(r=>r.hole===C.holes[hi].n);if(cur&&!editing)drawHole(false);else render();
+  const others=changed.filter(r=>r.by&&r.by!==mine);if(others.length===1)toast('Hole '+others[0].hole+' updated by '+others[0].by);else if(others.length>1)toast(others.length+' holes updated from the shared map')}
+setInterval(()=>{if(document.visibilityState==='visible'&&C)pullMap()},60000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C)pullMap()});
 
 /* ---------- hole helpers ---------- */
 // Rounded green outlines: centripetal Catmull-Rom curve through the outline points
@@ -673,7 +694,7 @@ function bagFrom(dr,i7){if(!i7)i7=Math.round(dr*.648);return [['Dr',dr],...Objec
 async function api(path,b){const opt=b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...b,id:PROF&&PROF.id,token:PROF&&PROF.token})}:{cache:'no-store'};
   const r=await fetchT('/api/'+path,opt,12000);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Connection problem');return j}
 async function syncProfile(){if(!PROF)return;try{const j=await api('profile',{name:PROF.name,hcp:PROF.hcp,bag:S.clubs});PROF.id=j.id;PROF.token=j.token;LS.set('profile',PROF);
-    if(round&&round.pids&&round.pids[0]==='me')round.pids[0]=PROF.id;saveRound();if(pendingJoin){const c=pendingJoin;pendingJoin=null;joinRound(c)}}catch(e){}}
+    if(round&&round.pids&&round.pids[0]==='me')round.pids[0]=PROF.id;saveRound();pushMap();if(pendingJoin){const c=pendingJoin;pendingJoin=null;joinRound(c)}}catch(e){}}
 function clubYd(k){const c=S.clubs.find(x=>x[0]===k);return c?c[1]:''}
 function openProfile(first){const p=PROF||{name:(S.players[0]&&S.players[0]!=='Me')?S.players[0]:'',hcp:null};const dr0=clubYd('Dr'),i70=clubYd('7i');
   modal(`<div class="mhead"><b>${first?'Welcome to Pin High':'Your profile'}</b><button data-x>${first?'Later':'Close'}</button></div>
@@ -760,7 +781,7 @@ function renderSet(){const p=$('#pSet');const tg=(k,lab,sub)=>`<div class="row">
    <div class="row"><div class="grow">Your baseline temp<small>Temp your carry numbers were measured in</small></div><input type="number" inputmode="numeric" id="baseT" value="${S.baseTemp}" style="width:80px;text-align:right"></div>
    <div class="row"><div class="grow">Elevation strength<small>100% is the standard rule</small></div><input type="number" inputmode="numeric" id="elevP" value="${S.elevPct}" style="width:80px;text-align:right"></div></div>
    <h3>Display</h3><div class="box"><div class="row"><span class="grow">Units</span><div class="seg"><button data-u="yd" class="${S.units==='yd'?'on':''}">Yards</button><button data-u="m" class="${S.units==='m'?'on':''}">Meters</button></div></div>${tg('arcs','Distance arcs','100/150/200/250 rings from you')}${tg('wake','Keep screen on','Stops the phone sleeping mid-round')}</div>
-   <h3>Hole mapping</h3><div class="box"><div class="row"><div class="grow">Share mapping<small>Copy your hole edits so friends get the same greens</small></div><button class="chip" id="expM">Copy</button></div><div class="row"><input id="impM" placeholder="Paste a mapping code"><button class="chip" id="impB">Import</button></div>${Object.keys(OV).length?'<div class="row"><span class="grow">Clear my edits for this course</span><button class="chip" id="clrM">Clear</button></div>':''}</div>
+   <h3>Hole mapping</h3><div class="box"><div class="row"><div class="grow">Mapping code<small>Hole edits already sync to everyone automatically. This copies them as a code too.</small></div><button class="chip" id="expM">Copy</button></div><div class="row"><input id="impM" placeholder="Paste a mapping code"><button class="chip" id="impB">Import</button></div>${Object.keys(OV).length?'<div class="row"><span class="grow">Reset to the shared map</span><button class="chip" id="clrM">Clear</button></div>':''}</div>
    <p class="fine">Course maps © OpenStreetMap contributors (ODbL) · Imagery © Esri, Maxar, Earthstar Geographics · Elevation USGS 3DEP and Open-Meteo · Weather Open-Meteo. Plays-like numbers are estimates.</p>`;
   p.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{S[b.dataset.t]=!S[b.dataset.t];saveS();renderSet();render();if(b.dataset.t==='wake')wake()});
   p.querySelectorAll('[data-tee]').forEach(b=>b.onclick=()=>{S.tee=b.dataset.tee;saveS();renderSet();updHeader()});
@@ -773,8 +794,8 @@ function renderSet(){const p=$('#pSet');const tg=(k,lab,sub)=>`<div class="row">
   $('#reload').onclick=()=>{if(!C)return;const pr=PRESETS.find(x=>x.key===C.key);loadCourse({key:C.key,name:C.name,center:C.center,bb:C.bb,preset:pr},{force:true}).then(renderSet)};
   $('#baseT').onchange=e=>{S.baseTemp=+e.target.value||72;saveS();render()};$('#elevP').onchange=e=>{S.elevPct=Math.max(0,Math.min(200,+e.target.value||100));saveS();render()};
   $('#expM').onclick=async()=>{const code=btoa(unescape(encodeURIComponent(JSON.stringify({k:C.key,o:OV}))));try{if(navigator.share)await navigator.share({text:code});else{await navigator.clipboard.writeText(code);toast('Mapping code copied')}}catch(e){}};
-  $('#impB').onclick=()=>{try{const j=JSON.parse(decodeURIComponent(escape(atob($('#impM').value.trim()))));if(j.k!==C.key){toast('That code is for a different course');return}OV=Object.assign(OV,j.o);LS.set('over.'+C.key,OV);hzCache={};drawHole(true);renderSet();toast('Mapping imported')}catch(e){toast('That code didn\'t work')}};
-  const cm=$('#clrM');if(cm)cm.onclick=()=>{OV={};LS.del('over.'+C.key);hzCache={};drawHole(true);renderSet()}}
+  $('#impB').onclick=()=>{try{const j=JSON.parse(decodeURIComponent(escape(atob($('#impM').value.trim()))));if(j.k!==C.key){toast('That code is for a different course');return}OV=Object.assign(OV,j.o);Object.keys(j.o).forEach(n=>touchOV(n));LS.set('over.'+C.key,OV);hzCache={};drawHole(true);renderSet();toast('Mapping imported')}catch(e){toast('That code didn\'t work')}};
+  const cm=$('#clrM');if(cm)cm.onclick=()=>{OV={};LS.del('over.'+C.key);hzCache={};autoMap();pullMap(true);drawHole(true);renderSet()}}
 
 /* ---------- hole mapping (edit mode) ---------- */
 function startEdit(){if(!C)return;showTab('play');editing={step:'tee',tee:null,gc:null,gp:[]};pinMode=false;$('#rbPin').classList.remove('on');drawHole(false);const h=H();map.setView(h.tee||h.gc||pos()||C.center,h.tee||h.gc?17.5:16.5);editBanner()}
@@ -793,7 +814,7 @@ function editClick(p){const e=editing;
   e.gp.push(p);drawEdit();editBanner()}
 function drawEdit(){gDyn.clearLayers();const e=editing;if(e.tee)L.circleMarker(e.tee,{radius:7,color:'#fff',fillColor:'#2a6',fillOpacity:1,weight:2}).addTo(gDyn);if(e.gc)L.marker(e.gc,{icon:icon('gd')}).addTo(gDyn);if(e.gp.length)L.polygon(e.gp.length>2?smooth(ringOrder(e.gp)):e.gp,{color:'#ffd21f',weight:2,fillOpacity:.15}).addTo(gDyn);e.gp.forEach(p=>L.marker(p,{icon:icon('vx')}).addTo(gDyn))}
 function finishEdit(){const e=editing,h=H();if(e.gp.length>2&&!e.snapped)e.gp=ringOrder(e.gp);const o={tee:e.tee||h.tee};if(e.gc){o.gc=e.gp.length>2?centroid(e.gp):e.gc;o.gp=e.gp.length>2?e.gp:null}else if(h.gc){o.gc=h.gc;o.gp=h.gp}
-  OV[h.n]=o;autoMap();LS.set('over.'+C.key,OV);hzCache={};editing=null;$('#banner').hidden=true;const k=[o.tee,o.gc].filter(Boolean);k.forEach(p=>elevOf(p).then(()=>{saveElev();render()}));drawHole(true);toast('Hole '+h.n+' saved'+(o.gp?'':' · trace the green edge later for exact front/back'))}
+  OV[h.n]=o;touchOV(h.n);autoMap();LS.set('over.'+C.key,OV);hzCache={};editing=null;$('#banner').hidden=true;const k=[o.tee,o.gc].filter(Boolean);k.forEach(p=>elevOf(p).then(()=>{saveElev();render()}));drawHole(true);toast('Hole '+h.n+' saved'+(o.gp?'':' · trace the green edge later for exact front/back'))}
 
 /* ---------- modal & tabs ---------- */
 function modal(html,bind){const m=$('#modal');m.innerHTML='<div class="mbox">'+html+'</div>';m.hidden=false;m.onclick=e=>{if(e.target===m||e.target.closest('[data-x]'))closeModal()};if(bind)bind(m)}
@@ -820,7 +841,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='9';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='10';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
 window.addEventListener('resize',()=>{map&&map.invalidateSize();render()});
