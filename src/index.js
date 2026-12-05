@@ -134,11 +134,28 @@ async function stats(env, id) {
   });
 }
 
+const meters = (a, b) => { const r = Math.PI / 180, x = (b[1] - a[1]) * r * Math.cos((a[0] + b[0]) / 2 * r), y = (b[0] - a[0]) * r; return Math.hypot(x, y) * 6371008; };
+// Course outlines (greens, tee boxes, hazards) cached so every phone gets the same map even when the public map servers are busy.
+async function getCourse(env, key) {
+  const r = await env.DB.prepare('SELECT data, updated FROM courses WHERE key = ?').bind(key).first();
+  return r ? new Response(r.data, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } }) : json({ error: 'Not cached' }, 404);
+}
+async function putCourse(req, env, key) {
+  const b = await body(req);
+  if (!(await auth(env, b))) return json({ error: 'Profile required' }, 401);
+  const d = b.data; if (!d || !Array.isArray(d.greens) || !Array.isArray(d.holes)) return json({ error: 'Bad data' }, 400);
+  const text = JSON.stringify(d); if (text.length > 1500000) return json({ error: 'Too big' }, 413);
+  const greens = d.greens.length, cur = await env.DB.prepare('SELECT greens FROM courses WHERE key = ?').bind(key).first();
+  if (cur && cur.greens > greens) return json({ ok: true, kept: true });
+  await env.DB.prepare('INSERT INTO courses (key, data, greens, updated) VALUES (?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data, greens = excluded.greens, updated = excluded.updated')
+    .bind(key, text, greens, Date.now()).run();
+  return json({ ok: true });
+}
 // Shared hole map per course: tee spot, green center and green outline. Newest edit wins; everyone gets it.
 const pt = v => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) && Math.abs(v[0]) <= 90 && Math.abs(v[1]) <= 180 ? [+v[0].toFixed(7), +v[1].toFixed(7)] : null;
 async function getMap(env, course) {
-  const rows = (await env.DB.prepare('SELECT hole, tee, gc, gp, by_name, updated, auto FROM course_holes WHERE course = ?').bind(course).all()).results;
-  return json({ holes: rows.map(r => ({ hole: r.hole, tee: JSON.parse(r.tee || 'null'), gc: JSON.parse(r.gc || 'null'), gp: JSON.parse(r.gp || 'null'), by: r.by_name, updated: r.updated, auto: r.auto ? 1 : 0 })) });
+  const rows = (await env.DB.prepare('SELECT hole, tee, gc, gp, by_name, updated, auto, cleared FROM course_holes WHERE course = ?').bind(course).all()).results;
+  return json({ holes: rows.map(r => ({ hole: r.hole, tee: JSON.parse(r.tee || 'null'), gc: JSON.parse(r.gc || 'null'), gp: JSON.parse(r.gp || 'null'), by: r.by_name, updated: r.updated, auto: r.auto ? 1 : 0, cleared: r.cleared || 0 })) });
 }
 async function putMap(req, env, course) {
   const b = await body(req);
@@ -147,14 +164,25 @@ async function putMap(req, env, course) {
   const items = (Array.isArray(b.items) ? b.items : []).slice(0, 40), stmts = [];
   for (const it of items) {
     const hole = num(it.hole, 1, 36); if (!hole) continue;
+    if (it.reset) {
+      // reset a hole to auto-mapping for everyone
+      const now = Date.now();
+      stmts.push(env.DB.prepare(`INSERT INTO course_holes (course, hole, tee, gc, gp, by_id, by_name, updated, auto, cleared) VALUES (?, ?, NULL, NULL, NULL, ?, ?, ?, 0, ?)
+        ON CONFLICT(course, hole) DO UPDATE SET tee = NULL, gc = NULL, gp = NULL, by_id = excluded.by_id, by_name = excluded.by_name, updated = excluded.updated, auto = 0, cleared = excluded.cleared`)
+        .bind(course, hole, me.id, me.name, now, now));
+      continue;
+    }
     const tee = it.tee ? pt(it.tee) : null, gc = it.gc ? pt(it.gc) : null;
     let gp = Array.isArray(it.gp) ? it.gp.slice(0, 300).map(pt) : null;
     if (gp && (gp.some(x => !x) || gp.length < 3)) gp = null;
     if (!tee && !gc) continue;
+    if (tee && gc && meters(tee, gc) < 40) continue; // a green on top of the tee is a mis-tap
     if (it.auto) {
       // auto-matched holes only fill gaps; any hand edit replaces them
       if (!gc) continue;
-      stmts.push(env.DB.prepare('INSERT OR IGNORE INTO course_holes (course, hole, tee, gc, gp, by_id, by_name, updated, auto) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1)')
+      stmts.push(env.DB.prepare(`INSERT INTO course_holes (course, hole, tee, gc, gp, by_id, by_name, updated, auto) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1)
+        ON CONFLICT(course, hole) DO UPDATE SET tee = excluded.tee, gc = excluded.gc, gp = excluded.gp, by_id = excluded.by_id, by_name = excluded.by_name, auto = 1
+        WHERE course_holes.gc IS NULL`)
         .bind(course, hole, tee && JSON.stringify(tee), JSON.stringify(gc), gp && JSON.stringify(gp), me.id, me.name));
       continue;
     }
@@ -180,6 +208,10 @@ export default {
         let x;
         if ((x = p.match(/^\/api\/profile\/([\w-]{8,64})\/stats$/)) && m === 'GET') return await stats(env, x[1]);
         if (p === '/api/round' && m === 'POST') return await createRound(req, env);
+        if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/data$/))) {
+          if (m === 'GET') return await getCourse(env, x[1]);
+          if (m === 'POST') return await putCourse(req, env, x[1]);
+        }
         if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/map$/))) {
           if (m === 'GET') return await getMap(env, x[1]);
           if (m === 'POST') return await putMap(req, env, x[1]);
