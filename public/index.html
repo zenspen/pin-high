@@ -641,7 +641,7 @@ function skins(){const n=C.holes.length,np=round.players.length;const won=Array(
 function renderCard(){const p=$('#pCard');if(!C){p.innerHTML='<h2>Scorecard</h2><p class="sub">Load a course first.</p>';return}
   const n=C.holes.length,ps=round.players;const sum=(a,s,e)=>a.slice(s,e).reduce((x,v)=>x+(v||0),0);const parS=(s,e)=>C.holes.slice(s,e).reduce((x,h)=>x+h.par,0);
   const played=round.scores[0].map((v,i)=>v!=null?i:-1).filter(i=>i>=0);const tot=sum(round.scores[0],0,n);const parP=played.reduce((x,i)=>x+C.holes[i].par,0);const tp=tot-parP;
-  const putts=sum(round.putts,0,n);const fw=played.filter(i=>C.holes[i].par>3);const fh=fw.filter(i=>round.fir[i]==='Hit').length;
+  const putts=sum(round.putts,0,n);const fw=played.filter(i=>C.holes[i].par>3&&round.fir[i]);const fh=fw.filter(i=>round.fir[i]==='Hit').length;
   const gir=played.filter(i=>round.putts[i]!=null&&round.scores[0][i]-round.putts[i]<=C.holes[i].par-2).length;const girN=played.filter(i=>round.putts[i]!=null).length;
   const sk=skins();
   let rows='';const seg=(s,e,label)=>{let r='';for(let i=s;i<e;i++){const h=C.holes[i];r+=`<tr data-i="${i}" class="${i===hi?'cur':''}"><td>${h.n}</td><td class="mutetxt">${h.par}</td>${C.tees?`<td class="mutetxt">${C.tees[S.tee][i]}</td>`:''}${ps.map((_,j)=>`<td>${sym(round.scores[j][i],h.par)}</td>`).join('')}<td class="mutetxt">${round.putts[i]??''}</td></tr>`}
@@ -654,7 +654,7 @@ function renderCard(){const p=$('#pCard');if(!C){p.innerHTML='<h2>Scorecard</h2>
      <div class="row"><div class="grow"><b>${round.code?round.players.length+' playing · scores sync live':'Invite friends to this round'}</b><small>${round.code?'Share the link or the code '+round.code:'Everyone sees the same card on their phone'}</small></div><button class="chip" id="invite">Invite</button></div>
      <div class="row"><input id="guestN" placeholder="Add someone without a phone"><button class="chip" id="guestB">Add</button></div>
      ${round.code?'':'<div class="row"><input id="joinC" placeholder="Join with a code" autocapitalize="characters"><button class="chip" id="joinB">Join</button></div>'}</div>
-   <h3>Card · tap a hole to edit</h3><div class="scroll"><table class="sc"><thead><tr><th>Hole</th><th>Par</th>${C.tees?'<th>Yds</th>':''}${ps.map((x,j)=>`<th>${esc(x)}${round.hcps&&round.hcps[j]!=null?' <span class="mutetxt">'+esc(round.hcps[j])+'</span>':''}</th>`).join('')}<th>Putts</th></tr></thead><tbody>${rows}</tbody></table></div>
+   <h3>Card · tap a hole to edit</h3><div class="scroll"><table class="sc"><thead><tr><th>Hole</th><th>Par</th>${C.tees?'<th>Yds</th>':''}${ps.map((x,j)=>`<th>${esc(x)}${round.hcps&&round.hcps[j]!=null?'<br><span style="font-weight:500">'+esc(round.hcps[j])+'</span>':''}</th>`).join('')}<th>Putts</th></tr></thead><tbody>${rows}</tbody></table></div>
    <div class="acts" style="margin-top:16px"><button class="btn" id="shareCard">Share card</button><button class="btn red" id="newR">New round</button></div>`;
   p.querySelectorAll('tr[data-i]').forEach(r=>r.onclick=()=>openScore(+r.dataset.i));
   $('#shareCard').onclick=shareCard;
@@ -820,7 +820,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='8';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='9';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
 window.addEventListener('resize',()=>{map&&map.invalidateSize();render()});
