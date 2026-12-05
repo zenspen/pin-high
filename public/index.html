@@ -123,7 +123,7 @@ table.sc{border-collapse:collapse;width:100%;font-size:15px}
 .s.g{border:1.6px solid #9fb0a5;border-radius:4px}.s.d{border:1.6px solid #9fb0a5;border-radius:4px;box-shadow:0 0 0 2px var(--bg),0 0 0 3.6px #9fb0a5}
 .mutetxt{color:var(--mute)}
 /* modal */
-.modal{position:fixed;z-index:900;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end}
+.modal{position:fixed;z-index:1050;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end}
 .mbox{width:100%;max-height:88vh;overflow:auto;background:#101c15;border-radius:24px 24px 0 0;padding:16px 16px calc(16px + var(--sb));border-top:1px solid var(--line);animation:up .22s ease-out}
 @keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
 .mhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
@@ -333,7 +333,7 @@ async function fetchCourse(meta){
   return buildCourse(j.elements||[],{...meta,name,bb})}
 function setCourse(c,silent){C=c;OV=LS.get('over.'+c.key,{});hzCache={};LS.set('last',c.key);const am=autoMap();
   if(c.tees&&!c.tees[S.tee])S.tee=Object.keys(c.tees)[1]||Object.keys(c.tees)[0];
-  round=LS.get('round',null);if(!round||round.course!==c.key)newRound(true);
+  round=LS.get('round',null);if(!round||round.course!==c.key)newRound(true);else{round.pids=round.pids||round.players.map((_,j)=>j?'l'+j:'me');round.pending=round.pending||[];round.hcps=round.hcps||[]}
   $('#picker').hidden=true;
   if(!silent){hi=Math.min(round.hole||0,c.holes.length-1);drawHole(true)}else{drawHole(false)}
   prefetchElev();loadWx();
@@ -552,7 +552,7 @@ dialEl.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault()
 dialEl.addEventListener('pointermove',e=>{if(!DL.drag)return;let a=dAng(e);if(a<0)a+=360;const raw=DL.drag.v0+(a-DL.drag.a0)/18;const v=Math.max(1,Math.min(H().par+6,Math.round(raw)));
   if(Math.abs(a-DL.drag.a0)>3)DL.drag.moved=true;if(v!==DL.val){DL.val=v;hapt()}DL.target=v+(Math.max(1,Math.min(H().par+6,raw))-v)*.35});
 const dialEnd=()=>{if(!DL.drag)return;const moved=DL.drag.moved;DL.drag=null;DL.target=DL.val;dialEl.classList.remove('act');
-  if(moved&&round){round.scores[0][hi]=DL.val;DL.set=true;saveRound();hapt();render()}dialAnim()};
+  if(moved&&round){round.scores[0][hi]=DL.val;DL.set=true;markScore(0,hi);saveRound();hapt();render()}dialAnim()};
 dialEl.addEventListener('pointerup',dialEnd);dialEl.addEventListener('pointercancel',dialEnd);
 function drawGlance(){const g=$('#gBody');dialSync();const h=H(),P=pos(),G=pinOf(h)||h.gc;const head=`<div class="gh">Hole ${h.n} · Par ${h.par}${h.hcp?' · Hcp '+h.hcp:''}</div>`;
   if(!G||!P){g.innerHTML=head+`<div class="gl" style="font-size:18px">${!G?'This hole isn\'t mapped yet':'Waiting for GPS…'}</div><div class="gx">Tap anywhere to exit</div>`;return}
@@ -623,17 +623,17 @@ function pickClub(idx){const s0=shotLog[idx];if(!s0)return;
       closeModal();render();if(tab==='bag')renderBag()}})}
 
 /* ---------- scoring ---------- */
-function newRound(silent){const n=C?C.holes.length:18;round={course:C?C.key:null,start:Date.now(),hole:0,players:S.players.slice(),scores:S.players.map(()=>Array(n).fill(null)),putts:Array(n).fill(null),fir:Array(n).fill(null),pins:{},chain:{}};saveRound();if(!silent)toast('New round started')}
+function newRound(silent){const n=C?C.holes.length:18;if(round&&round.code)api('round/'+round.code+'/finish',{}).catch(()=>{});const pl=S.players.slice();if(PROF&&PROF.name)pl[0]=PROF.name;round={course:C?C.key:null,start:Date.now(),hole:0,players:pl,scores:pl.map(()=>Array(n).fill(null)),putts:Array(n).fill(null),fir:Array(n).fill(null),pins:{},chain:{},code:null,pids:pl.map((_,j)=>j?'l'+j:'me'),hcps:pl.map((_,j)=>j?null:(PROF?PROF.hcp:null)),pending:[]};saveRound();if(!silent)toast('New round started')}
 const saveRound=()=>LS.set('round',round);
 function openScore(i){const h=H(i);const ps=round.players;
   const row=(lab,sub,v,key,base)=>`<div class="pr"><div class="nm">${esc(lab)}${sub?'<small>'+esc(sub)+'</small>':''}</div><div class="step"><button data-k="${key}" data-d="-1" data-b="${base}">−</button><span class="v ${v==null?'null':''}" data-k="${key}" data-set="${base}">${v==null?'–':v}</span><button data-k="${key}" data-d="1" data-b="${base}">+</button></div></div>`;
-  const body=()=>ps.map((p,j)=>row(p,j===0?'':'',round.scores[j][i],'s'+j,h.par)).join('')+row('Putts','yours',round.putts[i],'pt',2)+(h.par>3?`<div class="pr"><div class="nm">Fairway</div><div class="fir">${['L','Hit','R'].map(x=>`<button data-f="${x}" class="${round.fir[i]===x?'on':''}">${x}</button>`).join('')}</div></div>`:'');
+  const body=()=>round.players.map((p,j)=>row(p,round.hcps&&round.hcps[j]!=null?'hcp '+round.hcps[j]:'',round.scores[j][i],'s'+j,h.par)).join('')+row('Putts','yours',round.putts[i],'pt',2)+(h.par>3?`<div class="pr"><div class="nm">Fairway</div><div class="fir">${['L','Hit','R'].map(x=>`<button data-f="${x}" class="${round.fir[i]===x?'on':''}">${x}</button>`).join('')}</div></div>`:'');
   modal(`<div class="mhead"><b>Hole ${h.n} · Par ${h.par}</b><button data-x>Done</button></div><div id="ssB">${body()}</div><div class="acts" style="margin-top:14px"><button class="btn" data-x>Close</button><button class="btn primary" data-next>Next hole ›</button></div>`,m=>{
     const re=()=>{m.querySelector('#ssB').innerHTML=body();saveRound();render()};
     m.addEventListener('click',e=>{const t=e.target.closest('[data-k],[data-f]');if(!t)return;
-      if(t.dataset.f){round.fir[i]=round.fir[i]===t.dataset.f?null:t.dataset.f;return re()}
+      if(t.dataset.f){round.fir[i]=round.fir[i]===t.dataset.f?null:t.dataset.f;markScore(0,i);return re()}
       const k=t.dataset.k,arr=k==='pt'?round.putts:round.scores[+k.slice(1)];const base=+(t.dataset.b||t.dataset.set);
-      if(t.dataset.set!=null){arr[i]=arr[i]==null?base:null}else{const d=+t.dataset.d;arr[i]=arr[i]==null?base+d:Math.max(k==='pt'?0:1,arr[i]+d)}re()});
+      if(t.dataset.set!=null){arr[i]=arr[i]==null?base:null}else{const d=+t.dataset.d;arr[i]=arr[i]==null?base+d:Math.max(k==='pt'?0:1,arr[i]+d)}markScore(k==='pt'?0:+k.slice(1),i);re()});
     m.querySelector('[data-next]').onclick=()=>{closeModal();setHole(i+1)}})}
 function sym(v,par){if(v==null)return '<span class="s mutetxt">·</span>';const d=v-par;const c=d<=-2?'e':d===-1?'b':d===1?'g':d>=2?'d':'';return `<span class="s ${c}">${v}</span>`}
 function skins(){const n=C.holes.length,np=round.players.length;const won=Array(np).fill(0);let carry=0;if(np<2)return null;
@@ -650,14 +650,90 @@ function renderCard(){const p=$('#pCard');if(!C){p.innerHTML='<h2>Scorecard</h2>
   p.innerHTML=`<h2>${esc(C.name)}</h2><p class="sub">${new Date(round.start).toLocaleDateString(undefined,{weekday:'long',month:'short',day:'numeric'})}${C.tees?' · '+esc(S.tee)+' tees':''}</p>
    <div class="stats"><div class="stat"><b>${tot||'–'}</b><span>${played.length?(tp===0?'Even':(tp>0?'+':'')+tp)+' thru '+played.length:'Score'}</span></div><div class="stat"><b>${putts||'–'}</b><span>Putts</span></div><div class="stat"><b>${fw.length?fh+'/'+fw.length:'–'}</b><span>Fairways</span></div><div class="stat"><b>${girN?gir+'/'+girN:'–'}</b><span>Greens in reg</span></div></div>
    ${sk?`<h3>Skins</h3><div class="box">${ps.map((nm,j)=>`<div class="row"><span class="grow">${esc(nm)}</span><b class="num" style="font-size:22px">${sk.won[j]}</b></div>`).join('')}${sk.carry?`<div class="row"><span class="grow mutetxt">Carrying over</span><b>${sk.carry}</b></div>`:''}</div>`:''}
-   <h3>Card · tap a hole to edit</h3><div class="scroll"><table class="sc"><thead><tr><th>Hole</th><th>Par</th>${C.tees?'<th>Yds</th>':''}${ps.map(x=>`<th>${esc(x)}</th>`).join('')}<th>Putts</th></tr></thead><tbody>${rows}</tbody></table></div>
+   <h3>${round.code?'Group round · '+round.code:'Play together'}</h3><div class="box">
+     <div class="row"><div class="grow"><b>${round.code?round.players.length+' playing · scores sync live':'Invite friends to this round'}</b><small>${round.code?'Share the link or the code '+round.code:'Everyone sees the same card on their phone'}</small></div><button class="chip" id="invite">Invite</button></div>
+     <div class="row"><input id="guestN" placeholder="Add someone without a phone"><button class="chip" id="guestB">Add</button></div>
+     ${round.code?'':'<div class="row"><input id="joinC" placeholder="Join with a code" autocapitalize="characters"><button class="chip" id="joinB">Join</button></div>'}</div>
+   <h3>Card · tap a hole to edit</h3><div class="scroll"><table class="sc"><thead><tr><th>Hole</th><th>Par</th>${C.tees?'<th>Yds</th>':''}${ps.map((x,j)=>`<th>${esc(x)}${round.hcps&&round.hcps[j]!=null?' <span class="mutetxt">'+esc(round.hcps[j])+'</span>':''}</th>`).join('')}<th>Putts</th></tr></thead><tbody>${rows}</tbody></table></div>
    <div class="acts" style="margin-top:16px"><button class="btn" id="shareCard">Share card</button><button class="btn red" id="newR">New round</button></div>`;
   p.querySelectorAll('tr[data-i]').forEach(r=>r.onclick=()=>openScore(+r.dataset.i));
   $('#shareCard').onclick=shareCard;
+  $('#invite').onclick=inviteFriends;
+  $('#guestB').onclick=()=>addGuest($('#guestN').value.trim());
+  const jb=$('#joinB');if(jb)jb.onclick=()=>{const v=$('#joinC').value.trim();if(v)joinRound(v)};
   $('#newR').onclick=e=>{const b=e.currentTarget;if(b.dataset.c){newRound();renderCard();render()}else{b.dataset.c=1;b.textContent='Tap again to clear';setTimeout(()=>{b.dataset.c='';b.textContent='New round'},3000)}}}
 async function shareCard(){const n=C.holes.length;const lines=[C.name+' · '+new Date(round.start).toLocaleDateString()];round.players.forEach((nm,j)=>{const s=round.scores[j];const t=s.reduce((a,v)=>a+(v||0),0);const pl=s.map((v,i)=>v!=null?C.holes[i].par:0).reduce((a,b)=>a+b,0);lines.push(`${nm}: ${t||'-'} (${t-pl===0?'E':(t-pl>0?'+':'')+(t-pl)}) · ${s.map(v=>v??'-').join(' ')}`)});
   const sk=skins();if(sk)lines.push('Skins: '+round.players.map((nm,j)=>nm+' '+sk.won[j]).join(', '));const txt=lines.join('\n');
   try{if(navigator.share){await navigator.share({text:txt});return}await navigator.clipboard.writeText(txt);toast('Scorecard copied')}catch(e){}}
+
+/* ---------- profiles & shared rounds ---------- */
+let PROF=LS.get('profile',null),pendingJoin=null,creating=null;
+const RAT={'3W':1.39,'5W':1.30,'4H':1.22,'5i':1.146,'6i':1.073,'7i':1,'8i':.933,'9i':.865,'PW':.798,'GW':.72,'SW':.63,'LW':.54};
+function bagFrom(dr,i7){if(!i7)i7=Math.round(dr*.648);return [['Dr',dr],...Object.entries(RAT).map(([k,r])=>[k,Math.round(i7*r)])]}
+async function api(path,b){const opt=b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...b,id:PROF&&PROF.id,token:PROF&&PROF.token})}:{cache:'no-store'};
+  const r=await fetchT('/api/'+path,opt,12000);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Connection problem');return j}
+async function syncProfile(){if(!PROF)return;try{const j=await api('profile',{name:PROF.name,hcp:PROF.hcp,bag:S.clubs});PROF.id=j.id;PROF.token=j.token;LS.set('profile',PROF);
+    if(round&&round.pids&&round.pids[0]==='me')round.pids[0]=PROF.id;saveRound();if(pendingJoin){const c=pendingJoin;pendingJoin=null;joinRound(c)}}catch(e){}}
+function clubYd(k){const c=S.clubs.find(x=>x[0]===k);return c?c[1]:''}
+function openProfile(first){const p=PROF||{name:(S.players[0]&&S.players[0]!=='Me')?S.players[0]:'',hcp:null};const dr0=clubYd('Dr'),i70=clubYd('7i');
+  modal(`<div class="mhead"><b>${first?'Welcome to Pin High':'Your profile'}</b><button data-x>${first?'Later':'Close'}</button></div>
+   ${first?'<p class="sub">Set up once. Friends see your name and handicap when you play together, and your stats follow every round.</p>':''}
+   <div class="box"><div class="row"><span class="grow">Name</span><input id="pfN" value="${esc(p.name)}" style="width:60%" autocomplete="given-name"></div>
+   <div class="row"><div class="grow">Handicap<small>Leave blank if you don't have one</small></div><input id="pfH" type="number" inputmode="decimal" step="0.1" value="${p.hcp??''}" style="width:90px;text-align:right"></div>
+   <div class="row"><div class="grow">Driver<small>Your usual distance</small></div><input id="pfD" type="number" inputmode="numeric" value="${dr0}" style="width:90px;text-align:right"></div>
+   <div class="row"><div class="grow">7-iron<small>The rest of your bag is gapped from these two</small></div><input id="pfI" type="number" inputmode="numeric" value="${i70}" style="width:90px;text-align:right"></div></div>
+   <div class="acts" style="margin-top:14px;grid-template-columns:1fr"><button class="btn primary" id="pfSave">Save</button></div>`,m=>{
+    m.querySelector('#pfSave').onclick=()=>{const name=m.querySelector('#pfN').value.trim();if(!name){toast('Add your name');return}
+      const hv=m.querySelector('#pfH').value.trim(),hcp=hv===''?null:Math.max(-10,Math.min(54,Math.round(parseFloat(hv)*10)/10));
+      const dr=parseInt(m.querySelector('#pfD').value,10),i7=parseInt(m.querySelector('#pfI').value,10);
+      if(dr>100&&(dr!==dr0||(i7||'')!==i70)){S.clubs=bagFrom(dr,i7>60?i7:null);S.bagV=2}
+      PROF={...(PROF||{}),name,hcp};LS.set('profile',PROF);S.players[0]=name;saveS();
+      if(round){round.players[0]=name;round.hcps=round.hcps||[];round.hcps[0]=hcp;saveRound()}closeModal();syncProfile();render();if(tab==='set')renderSet();if(tab==='card')renderCard();toast('Saved')}})}
+async function loadStats(){const el=$('#pStats');if(!el||!PROF||!PROF.id)return;try{const st=await api('profile/'+PROF.id+'/stats');if(!$('#pStats'))return;
+  const f=(v,u='')=>v==null?'–':v+u;
+  $('#pStats').innerHTML=`<div class="stats" style="margin:4px 0 10px"><div class="stat"><b>${st.played}</b><span>Rounds</span></div><div class="stat"><b>${f(st.avg18)}</b><span>Avg 18</span></div><div class="stat"><b>${f(st.best18)}</b><span>Best 18</span></div><div class="stat"><b>${f(st.puttsPer18)}</b><span>Putts / 18</span></div><div class="stat"><b>${f(st.fir,'%')}</b><span>Fairways</span></div><div class="stat"><b>${f(st.gir,'%')}</b><span>Greens</span></div></div>`+
+   st.rounds.slice(0,6).map(r=>`<div class="row"><div class="grow">${esc(r.course)}<small>${new Date(r.date).toLocaleDateString()} · ${r.holes} holes</small></div><b class="num" style="font-size:22px">${r.score}</b><span class="mutetxt" style="width:3em;text-align:right">${r.toPar===0?'E':(r.toPar>0?'+':'')+r.toPar}</span></div>`).join('')}catch(e){}}
+function manualOV(){const o={};Object.entries(OV).forEach(([n,v])=>{if(v&&!v.auto&&v.gc)o[n]={tee:v.tee||null,gc:v.gc,gp:v.gp||null}});return o}
+function markScore(j,i){if(!round)return;if(!round.code){if(PROF&&PROF.id)ensureServerRound().catch(()=>{});return}
+  const it={player:round.pids[j],hole:i+1,strokes:round.scores[j][i],updated:Date.now()};if(j===0){it.putts=round.putts[i];it.fir=round.fir[i]}
+  round.pending=(round.pending||[]).filter(x=>!(x.player===it.player&&x.hole===it.hole));round.pending.push(it);saveRound();flush()}
+async function ensureServerRound(){if(round.code)return round.code;if(!PROF||!PROF.id||!C)throw new Error('Create your profile first');if(creating)return creating;
+  creating=(async()=>{const r0=round;const d=await api('round',{course:C.key,courseName:C.name,meta:{center:C.center,bb:C.bb,ov:manualOV()},tee:S.tee,pars:C.holes.map(h=>h.par)});
+    if(round!==r0)return null;round.code=d.round.code;round.pids[0]=PROF.id;
+    for(let j=1;j<round.players.length;j++){try{const g=await api('round/'+round.code+'/join',{guest:round.players[j],hcp:round.hcps&&round.hcps[j]});round.pids[j]=g.guestId}catch(e){}}
+    round.pending=[];round.players.forEach((nm,j)=>round.scores[j].forEach((v,i)=>{if(v!=null||(j===0&&(round.putts[i]!=null||round.fir[i]))){const it={player:round.pids[j],hole:i+1,strokes:v,updated:Date.now()};if(j===0){it.putts=round.putts[i];it.fir=round.fir[i]}round.pending.push(it)}}));
+    saveRound();await flush();return round.code})().finally(()=>{creating=null});return creating}
+let flushing=false;
+async function flush(){if(!round||!round.code||!round.pending||!round.pending.length||flushing)return;flushing=true;const code=round.code,items=round.pending.slice();
+  try{const d=await api('round/'+code+'/scores',{items});if(round.code===code){round.pending=round.pending.filter(x=>!items.includes(x));applyServer(d)}}catch(e){}flushing=false}
+async function syncRound(){if(!round||!round.code||document.visibilityState!=='visible')return;await flush();try{const d=await api('round/'+round.code);applyServer(d)}catch(e){}}
+setInterval(syncRound,8000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncRound()});
+function applyServer(d){if(!d||!d.round||!round||d.round.code!==round.code||!C)return;const n=C.holes.length,myId=PROF&&PROF.id;
+  const ps=d.players.slice().sort((a,b)=>(b.player===myId)-(a.player===myId));const idx={};ps.forEach((p,j)=>idx[p.player]=j);
+  const scores=ps.map(()=>Array(n).fill(null)),putts=round.putts.slice(),fir=round.fir.slice();
+  d.scores.forEach(x=>{const j=idx[x.player];if(j==null||x.hole>n)return;scores[j][x.hole-1]=x.strokes;if(x.player===myId){if(x.putts!=null)putts[x.hole-1]=x.putts;if(x.fir)fir[x.hole-1]=x.fir}});
+  (round.pending||[]).forEach(x=>{const j=idx[x.player];if(j==null)return;scores[j][x.hole-1]=x.strokes;if('putts' in x)putts[x.hole-1]=x.putts;if('fir' in x)fir[x.hole-1]=x.fir});
+  const sig=JSON.stringify([ps.map(p=>p.player+p.name+p.hcp),scores,putts,fir]);
+  round.players=ps.map(p=>p.name);round.hcps=ps.map(p=>p.hcp);round.pids=ps.map(p=>p.player);round.scores=scores;round.putts=putts;round.fir=fir;saveRound();
+  if(sig!==applyServer.last){applyServer.last=sig;if(tab==='card'&&$('#modal').hidden)renderCard();render()}}
+async function inviteFriends(){if(!PROF||!PROF.id){toast('Set up your profile first');openProfile(true);return}
+  try{loading(true,'Creating round…');const code=await ensureServerRound();loading(false);if(!code)return;renderCard();
+    const url=location.origin+'/#join='+code,text='Join my round at '+C.name+' on Pin High (code '+code+')';
+    if(navigator.share){try{await navigator.share({title:'Pin High',text,url})}catch(e){}}else{try{await navigator.clipboard.writeText(text+' '+url);toast('Invite link copied')}catch(e){toast('Code: '+code)}}}
+  catch(e){loading(false);toast(e.message)}}
+async function addGuest(name){if(!name){toast('Type a name first');return}const n=C?C.holes.length:18;
+  if(round.code){try{const d=await api('round/'+round.code+'/join',{guest:name});applyServer(d);renderCard();toast(name+' added')}catch(e){toast(e.message)}return}
+  round.players.push(name);round.scores.push(Array(n).fill(null));round.pids.push('l'+round.players.length);round.hcps=round.hcps||[];round.hcps.push(null);saveRound();renderCard();toast(name+' added')}
+async function joinRound(code){code=String(code).toUpperCase().replace(/[^A-Z0-9]/g,'');if(code.length<4){toast('That code looks short');return}
+  if(!PROF||!PROF.id){pendingJoin=code;if(PROF)syncProfile();else{openProfile(true);toast('Set up your profile to join round '+code)}return}
+  loading(true,'Joining round '+code+'…');
+  try{const d=await api('round/'+code+'/join',{});const r=d.round,meta=JSON.parse(r.course_meta||'{}');const pr=PRESETS.find(x=>x.key===r.course);
+    if(!C||C.key!==r.course)await loadCourse({key:r.course,name:r.course_name,center:meta.center||(pr&&pr.center),bb:meta.bb,preset:pr});
+    if(!C||C.key!==r.course)throw new Error('Couldn\'t load that course');
+    if(meta.ov){let ch=0;Object.entries(meta.ov).forEach(([n,o])=>{if(!OV[n]||OV[n].auto){OV[n]=o;ch++}});if(ch){LS.set('over.'+C.key,OV);hzCache={};autoMap();drawHole(true)}}
+    if(r.tee&&C.tees&&C.tees[r.tee]){S.tee=r.tee;saveS();updHeader()}
+    if(!(round&&round.code===code)){newRound(true);round.code=code}applyServer(d);showTab('card');toast('You\'re in round '+code)}
+  catch(e){toast(e.message||'Couldn\'t join')}loading(false)}
 
 /* ---------- bag ---------- */
 function renderBag(){const p=$('#pBag');const st={};shotLog.forEach(s=>{(st[s.c]=st[s.c]||[]).push(s.y)});
@@ -675,6 +751,7 @@ function renderBag(){const p=$('#pBag');const st={};shotLog.forEach(s=>{(st[s.c]
 function renderSet(){const p=$('#pSet');const tg=(k,lab,sub)=>`<div class="row"><div class="grow">${lab}<small>${sub}</small></div><button class="tog ${S[k]?'on':''}" data-t="${k}" aria-label="${lab}"></button></div>`;
   const mapped=C?C.holes.filter((b,i)=>H(i).gc).length:0;
   p.innerHTML=`<h2>Setup</h2>
+   <h3>You</h3><div class="box"><div class="row"><div class="grow"><b>${PROF?esc(PROF.name):'No profile yet'}</b><small>${PROF?(PROF.hcp!=null?'Handicap '+esc(PROF.hcp):'No handicap set')+(PROF.id?' · synced':' · not synced yet'):'Create one to play with friends and keep stats'}</small></div><button class="chip" id="editP">${PROF?'Edit':'Create'}</button></div><div id="pStats"></div></div>
    <h3>Course</h3><div class="box"><div class="row"><div class="grow"><b>${C?esc(C.name):'None'}</b><small>${C?`${mapped}/${C.holes.length} holes mapped · ${C.osmHoles?'OpenStreetMap':'your mapping'}`:''}</small></div><button class="chip" id="chgC">Change</button></div>
    ${C&&C.tees?`<div class="row"><span class="grow">Tees</span><div class="seg">${Object.keys(C.tees).map(t=>`<button data-tee="${t}" class="${t===S.tee?'on':''}">${t}</button>`).join('')}</div></div>`:''}
    <div class="row"><span class="grow">Reload map data<small>Pulls the latest greens, bunkers and water</small></span><button class="chip" id="reload">Reload</button></div></div>
@@ -691,6 +768,7 @@ function renderSet(){const p=$('#pSet');const tg=(k,lab,sub)=>`<div class="row">
   p.querySelectorAll('[data-p]').forEach(x=>x.onchange=()=>{S.players[+x.dataset.p]=x.value.trim()||('Player '+(+x.dataset.p+1));saveS();if(round&&round.players.length===S.players.length){round.players=S.players.slice();saveRound()}});
   p.querySelectorAll('[data-pd]').forEach(x=>x.onclick=()=>{S.players.splice(+x.dataset.pd,1);saveS();renderSet()});
   const ap=$('#addP');if(ap)ap.onclick=()=>{S.players.push('Player '+(S.players.length+1));saveS();renderSet();if(round&&round.scores[0].every(v=>v==null)){newRound(true)}};
+  $('#editP').onclick=()=>openProfile(!PROF);loadStats();
   $('#chgC').onclick=()=>{$('#picker').hidden=false};
   $('#reload').onclick=()=>{if(!C)return;const pr=PRESETS.find(x=>x.key===C.key);loadCourse({key:C.key,name:C.name,center:C.center,bb:C.bb,preset:pr},{force:true}).then(renderSet)};
   $('#baseT').onchange=e=>{S.baseTemp=+e.target.value||72;saveS();render()};$('#elevP').onchange=e=>{S.elevPct=Math.max(0,Math.min(200,+e.target.value||100));saveS();render()};
@@ -742,7 +820,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='7';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='8';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
 window.addEventListener('resize',()=>{map&&map.invalidateSize();render()});
@@ -751,7 +829,9 @@ function boot(){if(typeof L==='undefined'){document.body.insertAdjacentHTML('bef
   initMap();$('#rbArcs').classList.toggle('on',S.arcs);renderPicker();startGPS();
   const last=LS.get('last',null),c=last&&LS.get('course.'+last,null);
   if(c){setCourse(c);const pr=PRESETS.find(p=>p.key===c.key);refreshCourse({key:c.key,name:c.name,center:c.center,bb:c.bb,preset:pr},true)}else $('#picker').hidden=false;
-  render();updChips()}
+  render();updChips();
+  const jm=location.hash.match(/join=([A-Za-z0-9]{4,6})/);if(jm){try{history.replaceState(null,'',location.pathname)}catch(e){}joinRound(jm[1])}
+  else if(!PROF)setTimeout(()=>openProfile(true),600);else if(!PROF.id)syncProfile()}
 boot();
 }
 </script>

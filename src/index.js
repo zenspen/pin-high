@@ -1,0 +1,158 @@
+// Pin High Worker: serves the app and a small API for player profiles, shared rounds and stats (D1).
+const json = (data, status = 200) =>
+  new Response(JSON.stringify(data), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+const clip = (v, n) => (v == null ? '' : String(v).trim().slice(0, n));
+const num = (v, lo, hi) => { const x = Number(v); return Number.isFinite(x) && x >= lo && x <= hi ? x : null; };
+const CODE_CHARS = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const newCode = () => Array.from(crypto.getRandomValues(new Uint8Array(5)), b => CODE_CHARS[b % CODE_CHARS.length]).join('');
+
+async function body(req) { try { return await req.json(); } catch { return null; } }
+async function auth(env, b) {
+  if (!b || !b.id || !b.token) return null;
+  return await env.DB.prepare('SELECT id, name, hcp FROM profiles WHERE id = ? AND token = ?').bind(String(b.id), String(b.token)).first();
+}
+async function member(env, code, id) {
+  return await env.DB.prepare('SELECT 1 FROM round_players WHERE code = ? AND player = ?').bind(code, id).first();
+}
+async function roundData(env, code) {
+  const round = await env.DB.prepare('SELECT code, course, course_name, course_meta, tee, pars, host, created, status FROM rounds WHERE code = ?').bind(code).first();
+  if (!round) return null;
+  const players = (await env.DB.prepare('SELECT player, name, hcp, guest, joined FROM round_players WHERE code = ? ORDER BY joined').bind(code).all()).results;
+  const scores = (await env.DB.prepare('SELECT player, hole, strokes, putts, fir, updated FROM scores WHERE code = ?').bind(code).all()).results;
+  return { round, players, scores };
+}
+
+async function saveProfile(req, env) {
+  const b = await body(req);
+  if (!b) return json({ error: 'Bad request' }, 400);
+  const name = clip(b.name, 40);
+  if (!name) return json({ error: 'Name required' }, 400);
+  const hcp = num(b.hcp, -10, 54);
+  const bag = b.bag ? clip(JSON.stringify(b.bag), 2000) : null;
+  const now = Date.now();
+  const me = await auth(env, b);
+  if (me) {
+    await env.DB.prepare('UPDATE profiles SET name = ?, hcp = ?, bag = COALESCE(?, bag), updated = ? WHERE id = ?').bind(name, hcp, bag, now, me.id).run();
+    await env.DB.prepare('UPDATE round_players SET name = ?, hcp = ? WHERE player = ?').bind(name, hcp, me.id).run();
+    return json({ id: me.id, token: b.token });
+  }
+  const id = crypto.randomUUID(), token = crypto.randomUUID();
+  await env.DB.prepare('INSERT INTO profiles (id, token, name, hcp, bag, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, token, name, hcp, bag, now, now).run();
+  return json({ id, token });
+}
+
+async function createRound(req, env) {
+  const b = await body(req);
+  const me = await auth(env, b);
+  if (!me) return json({ error: 'Profile required' }, 401);
+  let code;
+  for (let i = 0; i < 6; i++) { code = newCode(); if (!(await env.DB.prepare('SELECT 1 FROM rounds WHERE code = ?').bind(code).first())) break; }
+  const now = Date.now();
+  await env.DB.prepare('INSERT INTO rounds (code, course, course_name, course_meta, tee, pars, host, created, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+    .bind(code, clip(b.course, 80), clip(b.courseName, 120), clip(JSON.stringify(b.meta || {}), 60000), clip(b.tee, 20), clip(JSON.stringify(b.pars || []), 400), me.id, now, 'live').run();
+  await env.DB.prepare('INSERT INTO round_players (code, player, name, hcp, guest, joined) VALUES (?, ?, ?, ?, 0, ?)').bind(code, me.id, me.name, me.hcp, now).run();
+  return json(await roundData(env, code));
+}
+
+async function join(req, env, code) {
+  const b = await body(req);
+  const me = await auth(env, b);
+  if (!me) return json({ error: 'Profile required' }, 401);
+  const r = await env.DB.prepare('SELECT code FROM rounds WHERE code = ?').bind(code).first();
+  if (!r) return json({ error: 'No round with that code' }, 404);
+  const now = Date.now();
+  if (b.guest) {
+    if (!(await member(env, code, me.id))) return json({ error: 'Join the round first' }, 403);
+    const gid = 'g-' + crypto.randomUUID().slice(0, 8);
+    await env.DB.prepare('INSERT INTO round_players (code, player, name, hcp, guest, joined) VALUES (?, ?, ?, ?, 1, ?)').bind(code, gid, clip(b.guest, 40) || 'Guest', num(b.hcp, -10, 54), now).run();
+    const d = await roundData(env, code); d.guestId = gid; return json(d);
+  }
+  await env.DB.prepare('INSERT OR IGNORE INTO round_players (code, player, name, hcp, guest, joined) VALUES (?, ?, ?, ?, 0, ?)').bind(code, me.id, me.name, me.hcp, now).run();
+  return json(await roundData(env, code));
+}
+
+async function postScores(req, env, code) {
+  const b = await body(req);
+  const me = await auth(env, b);
+  if (!me) return json({ error: 'Profile required' }, 401);
+  if (!(await member(env, code, me.id))) return json({ error: 'Not in this round' }, 403);
+  const players = new Set((await env.DB.prepare('SELECT player FROM round_players WHERE code = ?').bind(code).all()).results.map(r => r.player));
+  const stmts = [];
+  for (const it of (Array.isArray(b.items) ? b.items : []).slice(0, 200)) {
+    const hole = num(it.hole, 1, 36); if (!hole || !players.has(String(it.player))) continue;
+    const strokes = it.strokes == null ? null : num(it.strokes, 1, 20);
+    const putts = it.putts == null ? null : num(it.putts, 0, 10);
+    const fir = ['L', 'Hit', 'R'].includes(it.fir) ? it.fir : null;
+    const up = num(it.updated, 0, 9e15) || Date.now();
+    stmts.push(env.DB.prepare(`INSERT INTO scores (code, player, hole, strokes, putts, fir, updated) VALUES (?, ?, ?, ?, ?, ?, ?)
+      ON CONFLICT(code, player, hole) DO UPDATE SET strokes = excluded.strokes,
+        putts = CASE WHEN ? THEN excluded.putts ELSE scores.putts END, fir = CASE WHEN ? THEN excluded.fir ELSE scores.fir END, updated = excluded.updated
+      WHERE excluded.updated >= scores.updated`).bind(code, String(it.player), hole, strokes, putts, fir, up, 'putts' in it ? 1 : 0, 'fir' in it ? 1 : 0));
+  }
+  if (stmts.length) await env.DB.batch(stmts);
+  return json(await roundData(env, code));
+}
+
+async function finish(req, env, code) {
+  const b = await body(req);
+  const me = await auth(env, b);
+  if (!me || !(await member(env, code, me.id))) return json({ error: 'Not in this round' }, 403);
+  await env.DB.prepare("UPDATE rounds SET status = 'done' WHERE code = ?").bind(code).run();
+  return json({ ok: true });
+}
+
+async function stats(env, id) {
+  const p = await env.DB.prepare('SELECT name, hcp FROM profiles WHERE id = ?').bind(id).first();
+  if (!p) return json({ error: 'Not found' }, 404);
+  const rows = (await env.DB.prepare(`SELECT r.code, r.course_name, r.created, r.pars, s.hole, s.strokes, s.putts, s.fir
+    FROM round_players rp JOIN rounds r ON r.code = rp.code LEFT JOIN scores s ON s.code = rp.code AND s.player = rp.player
+    WHERE rp.player = ? ORDER BY r.created DESC LIMIT 2000`).bind(id).all()).results;
+  const by = new Map();
+  for (const x of rows) {
+    if (!by.has(x.code)) by.set(x.code, { code: x.code, course: x.course_name, date: x.created, pars: JSON.parse(x.pars || '[]'), holes: [] });
+    if (x.strokes != null) by.get(x.code).holes.push(x);
+  }
+  const rounds = [];
+  let putts = 0, puttHoles = 0, fwHit = 0, fwTry = 0, gir = 0, girTry = 0;
+  for (const r of by.values()) {
+    if (!r.holes.length) continue;
+    let score = 0, par = 0;
+    for (const h of r.holes) {
+      const hp = r.pars[h.hole - 1] || 4; score += h.strokes; par += hp;
+      if (h.putts != null) { putts += h.putts; puttHoles++; girTry++; if (h.strokes - h.putts <= hp - 2) gir++; }
+      if (hp > 3 && h.fir) { fwTry++; if (h.fir === 'Hit') fwHit++; }
+    }
+    rounds.push({ code: r.code, course: r.course, date: r.date, holes: r.holes.length, score, toPar: score - par });
+  }
+  const full = rounds.filter(r => r.holes >= 18);
+  const avg = full.length ? full.reduce((a, r) => a + r.score, 0) / full.length : null;
+  return json({
+    name: p.name, hcp: p.hcp, rounds: rounds.slice(0, 20), played: rounds.length,
+    avg18: avg && Math.round(avg * 10) / 10, best18: full.length ? Math.min(...full.map(r => r.score)) : null,
+    puttsPer18: puttHoles ? Math.round(putts / puttHoles * 18 * 10) / 10 : null,
+    fir: fwTry ? Math.round(fwHit / fwTry * 100) : null, gir: girTry ? Math.round(gir / girTry * 100) : null,
+  });
+}
+
+export default {
+  async fetch(req, env) {
+    const url = new URL(req.url), p = url.pathname, m = req.method;
+    if (p.startsWith('/api/')) {
+      try {
+        if (p === '/api/profile' && m === 'POST') return await saveProfile(req, env);
+        let x;
+        if ((x = p.match(/^\/api\/profile\/([\w-]{8,64})\/stats$/)) && m === 'GET') return await stats(env, x[1]);
+        if (p === '/api/round' && m === 'POST') return await createRound(req, env);
+        if ((x = p.match(/^\/api\/round\/([A-Z0-9]{4,6})(\/(join|scores|finish))?$/))) {
+          const code = x[1], act = x[3];
+          if (!act && m === 'GET') { const d = await roundData(env, code); return d ? json(d) : json({ error: 'No round with that code' }, 404); }
+          if (act === 'join' && m === 'POST') return await join(req, env, code);
+          if (act === 'scores' && m === 'POST') return await postScores(req, env, code);
+          if (act === 'finish' && m === 'POST') return await finish(req, env, code);
+        }
+        return json({ error: 'Not found' }, 404);
+      } catch (e) { return json({ error: 'Server error' }, 500); }
+    }
+    return env.ASSETS.fetch(req);
+  },
+};
