@@ -282,7 +282,7 @@ const DEF={units:'yd',tee:'Blue',players:['Spencer'],elevPct:100,useElev:true,us
 const S=Object.assign({},DEF,LS.get('settings',{}));
 const saveS=()=>LS.set('settings',S);
 let C=null,OV={},hi=0,round=null,shotLog=LS.get('shots',[]);
-let me={pos:null,acc:null,t:0,buf:[]},preview=false,virt=null,target=null,pinMode=false,editing=null,shot=null,tab='play';
+let me={pos:null,acc:null,t:0,buf:[]},preview=false,virt=null,target=null,pinMode=false,editing=null,tab='play';
 let elevC=LS.get('elev',{}),wx=null,playerElev=null,playerElevAt=null,hzCache={};
 const U=()=>S.units==='yd'?YD:1, fmt=m=>m==null||!isFinite(m)?'–':String(Math.round(m*U())), uName=()=>S.units==='yd'?'yds':'m';
 
@@ -510,7 +510,7 @@ function drawCard(){const el=$('#cardIn');if(!C){el.innerHTML='<div class="empty
     html=`<div class="fcb"><div><small>Front</small><span class="num side ${est?'est':''}">${est?'≈':''}${fmt(fb[0])}</span></div><div data-a="glance"><small>${pinOf(h)?'Pin':'Middle'} · tap for glance</small><span class="num mid">${fmt(dC)}</span></div><div><small>Back</small><span class="num side ${est?'est':''}">${est?'≈':''}${fmt(fb[1])}</span></div></div>
       ${target?tgtTxt:`<div class="plays"><span class="pl">Plays like<b>${Math.round(pY)}</b></span>${cl&&dC>20?`<span class="club">${esc(cl[0])}</span>`:''}</div><div class="adj">${adjChips(pl)}${src==='M'?'<span>elev ≈ 30 m model</span>':''}${OV[h.n]&&OV[h.n].auto?'<span>auto-mapped · pencil to fix</span>':''}${(eP==null&&S.useElev)?'<span>elevation loading</span>':''}</div>`}
       ${hz&&!target?`<div class="hz">${hz}</div>`:''}
-      <div class="acts"><button class="btn ${shot?'red':''}" data-a="shot">${shot?'At my ball · '+fmt(dist(shot.from,P)):'Track shot'}</button><button class="btn primary" data-a="score">${scoreBtn(h)}</button></div>`}
+      <div class="acts"><button class="btn" data-a="shot">${startOf(h)?'Mark ball · '+fmt(dist(startOf(h),P))+(chainOf(h)&&chainOf(h).shots?'':' from tee'):'Track shot'}</button><button class="btn primary" data-a="score">${scoreBtn(h)}</button></div>`}
   if(glanceOn)drawGlance();
   el.innerHTML=html;document.documentElement.style.setProperty('--card',($('#card').offsetHeight+56)+'px')}
 function scoreBtn(h){const v=round&&round.scores[0][h.n-1];return v?'Score · '+v:'Enter score'}
@@ -559,21 +559,38 @@ function onFix(p){const c=[p.coords.latitude,p.coords.longitude],a=p.coords.accu
   const w=wavg(me.buf);me.pos=w;me.acc=me.buf.length>1?Math.max(2,Math.min(...me.buf.map(x=>x.a))/Math.sqrt(me.buf.length/2)):a;me.t=Date.now();
   if(C&&preview&&dist(c,C.center)<3000){preview=false;toast('Live GPS locked on')}
   if(C&&!preview&&dist(c,C.center)>8000&&!virt)enterPreview(false);
-  if(!preview){updPlayerElev();autoHole();autoGreenCapture();render()}updChips()}
+  if(!preview){updPlayerElev();autoHole();autoGreenCapture();captureTee();render()}updChips()}
 function wavg(b){let sw=0,la=0,lo=0;b.forEach(x=>{const w=1/(x.a*x.a);sw+=w;la+=x.c[0]*w;lo+=x.c[1]*w});return [la/sw,lo/sw]}
 let lastAuto=0;function autoHole(){if(!C||editing||Date.now()-lastAuto<20000)return;const P=me.pos;const nx=(hi+1)%C.holes.length;const n=H(nx),cur=H();
   if(n.tee&&dist(P,n.tee)<28&&(!cur.gc||dist(P,cur.gc)>35)){lastAuto=Date.now();const prev=hi;setHole(nx);toast('On the '+ord(n.n)+' tee','Undo',()=>setHole(prev))}}
 function enterPreview(user){if(!C)return;preview=true;const h=H();virt=h.tee||(h.gc?dest(h.gc,180,150):C.center);if(user)toast('Preview: drag the purple dot anywhere');updPlayerElev();frame(true);render();updChips()}
 
-/* ---------- shot tracking ---------- */
-function shotTap(){const P=pos();if(!P)return;if(!shot){const h=H();const G=pinOf(h)||h.gc;const cl=G?clubFor(dist(P,G)*YD):null;shot={from:P,hole:h.n,sug:cl&&cl[0]};render();toast('Shot start saved. Walk to your ball, then tap again.');return}
-  const d=dist(shot.from,P)*YD;const sug=shot.sug||clubFor(d)[0];
-  modal(`<div class="mhead"><b>${Math.round(d*(S.units==='yd'?1:1/YD))} ${uName()} · which club?</b><button data-x>Cancel</button></div><div class="clubs">${S.clubs.map(c=>`<button data-c="${esc(c[0])}" class="${c[0]===sug?'sug':''}">${esc(c[0])}</button>`).join('')}</div><div class="acts" style="margin-top:14px"><button class="btn red" data-discard>Discard shot</button><button class="btn" data-x>Keep walking</button></div>`,m=>{
-    m.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{shotLog.push({c:b.dataset.c,y:Math.round(d),h:shot.hole,course:C.key,t:Date.now()});if(shotLog.length>600)shotLog.shift();LS.set('shots',shotLog);shot=null;closeModal();render();toast(b.dataset.c+' · '+Math.round(d)+' yds logged')});
-    m.querySelector('[data-discard]').onclick=()=>{shot=null;closeModal();render()}})}
+/* ---------- shot tracking: one tap at your ball ---------- */
+// Each hole keeps a chain: your tee spot, then every ball you mark. One tap logs the shot from the last spot.
+const chainOf=h=>{round.chain=round.chain||{};return round.chain[h.n]||null};
+function startOf(h){const c=chainOf(h);return c?c.from:(h.tee||null)}
+let teeSaveT=0;
+function captureTee(){if(!C||preview||!round)return;const h=H(),P=me.pos;if(!h.tee||!P)return;const c=chainOf(h);if(c&&c.shots)return;
+  const dT=dist(P,h.tee),onBox=dT<45||(h.gc&&dT<160&&yardsAll(hi).some(y=>Math.abs(dist(P,h.gc)-y)<22));
+  if(onBox&&me.buf.length>=3){round.chain[h.n]={from:P,shots:0,tee:1};if(Date.now()-teeSaveT>5000){teeSaveT=Date.now();saveRound()}}}
+function guessClub(y,first,par){const cl=S.clubs.slice().sort((a,b)=>b[1]-a[1]);if(!cl.length)return '?';if(first&&par>3)return cl[0][0];
+  let best=cl[0],be=1e9;cl.forEach(c=>{const e=Math.abs(c[1]-y);if(e<be){be=e;best=c}});return best[0]}
+function shotTap(){const P=pos();if(!P)return;const h=H();const from=startOf(h);
+  if(!from){round.chain[h.n]={from:P,shots:0};saveRound();render();toast('Start spot saved. Tap again at your ball.');return}
+  const y=Math.round(dist(from,P)*YD);if(y<5){toast('That\'s where your last shot started');return}
+  const c=chainOf(h)||{shots:0};const first=!c.shots;const club=guessClub(y,first,h.par);
+  shotLog.push({c:club,y,h:h.n,course:C.key,t:Date.now(),from,to:P,first:first?1:0});if(shotLog.length>600)shotLog.shift();LS.set('shots',shotLog);
+  round.chain[h.n]={from:P,shots:c.shots+1};saveRound();render();
+  const idx=shotLog.length-1;toast(club+' · '+y+' yds logged','Change',()=>pickClub(idx),5000)}
+function pickClub(idx){const s0=shotLog[idx];if(!s0)return;
+  modal(`<div class="mhead"><b>${s0.y} yds · which club?</b><button data-x>Done</button></div><div class="clubs">${S.clubs.map(c=>`<button data-c="${esc(c[0])}" class="${c[0]===s0.c?'sug':''}">${esc(c[0])}</button>`).join('')}</div><div class="acts" style="margin-top:14px"><button class="btn red" data-del>Delete shot</button><button class="btn" data-x>Keep</button></div>`,m=>{
+    m.querySelectorAll('[data-c]').forEach(b=>b.onclick=()=>{s0.c=b.dataset.c;LS.set('shots',shotLog);closeModal();if(tab==='bag')renderBag();toast(s0.c+' · '+s0.y+' yds')});
+    m.querySelector('[data-del]').onclick=()=>{shotLog.splice(idx,1);LS.set('shots',shotLog);
+      if(C&&s0.course===C.key&&s0.from&&round.chain&&round.chain[s0.h]&&round.chain[s0.h].from&&dist(round.chain[s0.h].from,s0.to)<1){round.chain[s0.h]={from:s0.from,shots:Math.max(0,round.chain[s0.h].shots-1)};saveRound()}
+      closeModal();render();if(tab==='bag')renderBag()}})}
 
 /* ---------- scoring ---------- */
-function newRound(silent){const n=C?C.holes.length:18;round={course:C?C.key:null,start:Date.now(),hole:0,players:S.players.slice(),scores:S.players.map(()=>Array(n).fill(null)),putts:Array(n).fill(null),fir:Array(n).fill(null),pins:{}};saveRound();if(!silent)toast('New round started')}
+function newRound(silent){const n=C?C.holes.length:18;round={course:C?C.key:null,start:Date.now(),hole:0,players:S.players.slice(),scores:S.players.map(()=>Array(n).fill(null)),putts:Array(n).fill(null),fir:Array(n).fill(null),pins:{},chain:{}};saveRound();if(!silent)toast('New round started')}
 const saveRound=()=>LS.set('round',round);
 function openScore(i){const h=H(i);const ps=round.players;
   const row=(lab,sub,v,key,base)=>`<div class="pr"><div class="nm">${esc(lab)}${sub?'<small>'+esc(sub)+'</small>':''}</div><div class="step"><button data-k="${key}" data-d="-1" data-b="${base}">−</button><span class="v ${v==null?'null':''}" data-k="${key}" data-set="${base}">${v==null?'–':v}</span><button data-k="${key}" data-d="1" data-b="${base}">+</button></div></div>`;
@@ -614,7 +631,8 @@ function renderBag(){const p=$('#pBag');const st={};shotLog.forEach(s=>{(st[s.c]
   p.innerHTML=`<h2>Your bag</h2><p class="sub">Carry distances drive club picks. Tracked shots show what you actually hit.</p><div class="box">${S.clubs.map((c,i)=>{const a=st[c[0]];const avg=a?Math.round(a.reduce((x,y)=>x+y,0)/a.length):null;const best=a?Math.max(...a):null;
     return `<div class="row"><div class="grow"><b>${esc(c[0])}</b><small>${a?`${a.length} tracked · avg ${avg} · long ${best}`:'no shots tracked yet'}</small></div>${a&&Math.abs(avg-c[1])>=5?`<button class="chip" data-use="${i}" data-v="${avg}">Use ${avg}</button>`:''}<input type="number" inputmode="numeric" value="${c[1]}" data-i="${i}" style="width:86px;text-align:right"><button class="chip" data-del="${i}" aria-label="Remove">✕</button></div>`}).join('')}</div>
    <form class="sform" id="addClub"><input id="clubN" placeholder="Add club (e.g. 2i)"><input id="clubY" type="number" inputmode="numeric" placeholder="Carry" style="width:96px"><button>Add</button></form>
-   <h3>Recent shots</h3><div class="box">${shotLog.slice(-12).reverse().map(s=>`<div class="row"><span class="grow"><b>${esc(s.c)}</b> <span class="mutetxt">hole ${s.h}</span></span><b class="num" style="font-size:22px">${s.y}</b></div>`).join('')||'<div class="row mutetxt">Tap "Track shot" on the Play screen before you hit, then again at your ball.</div>'}</div>`;
+   <h3>Recent shots</h3><div class="box">${shotLog.map((s,i)=>[s,i]).slice(-12).reverse().map(([s,i])=>`<div class="row" data-shot="${i}"><span class="grow"><b>${esc(s.c)}</b> <span class="mutetxt">hole ${s.h}</span></span><b class="num" style="font-size:22px">${s.y}</b></div>`).join('')||'<div class="row mutetxt">Tap "Mark ball" when you reach your ball. Your tee spot is saved automatically.</div>'}</div>`;
+  p.querySelectorAll('[data-shot]').forEach(r=>r.onclick=()=>pickClub(+r.dataset.shot));
   p.querySelectorAll('input[data-i]').forEach(x=>x.onchange=()=>{const v=parseInt(x.value,10);if(v>0){S.clubs[+x.dataset.i][1]=v;saveS();render()}});
   p.querySelectorAll('[data-use]').forEach(x=>x.onclick=()=>{S.clubs[+x.dataset.use][1]=+x.dataset.v;saveS();renderBag();render()});
   p.querySelectorAll('[data-del]').forEach(x=>x.onclick=()=>{S.clubs.splice(+x.dataset.del,1);saveS();renderBag()});
@@ -691,7 +709,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='4';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!shot&&!dragging)location.reload()}catch(e){}}
+const VER='5';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
 window.addEventListener('resize',()=>{map&&map.invalidateSize();render()});
