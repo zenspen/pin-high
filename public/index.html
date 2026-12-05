@@ -37,10 +37,11 @@ input,select{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rg
 .leaflet-control-attribution{background:rgba(0,0,0,.45)!important;color:#cfd8d2!important;font-size:9px!important;margin-bottom:calc(var(--card,300px) + 2px)!important}
 .leaflet-control-attribution a{color:#cfd8d2!important}
 /* header */
-#top{position:fixed;left:0;right:0;top:0;z-index:500;padding:calc(var(--st) + 8px) 12px 8px;background:linear-gradient(var(--glass),rgba(10,19,14,.6) 70%,transparent);display:flex;align-items:center;gap:8px}
+#top{position:fixed;left:0;right:0;top:0;z-index:500;padding:calc(var(--st) + 8px) 12px 8px;background:none;display:flex;align-items:center;gap:8px;pointer-events:none}
+#top>*{pointer-events:auto}
 .arrow{width:44px;height:44px;border-radius:14px;background:var(--glass2);border:1px solid var(--line);display:grid;place-items:center;font-size:22px;flex:none}
 .arrow:active{transform:scale(.94);background:rgba(255,255,255,.16)}
-#holeBtn{display:flex;align-items:center;gap:10px;flex:1;text-align:left}
+#holeBtn{display:flex;align-items:center;gap:10px;flex:1;text-align:left;background:var(--glass);border:1px solid var(--line);border-radius:14px;padding:6px 12px 6px 8px;min-height:48px}
 #holeNo{font-size:46px;font-weight:700;line-height:.9;min-width:1.1em;text-align:center}
 #holeMeta b{display:block;font-size:16px;font-weight:700}
 #holeMeta span{font-size:13px;color:var(--mute)}
@@ -60,7 +61,7 @@ input,select{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rg
 #banner .grow{flex:1 1 150px}
 /* yardage card */
 #card{position:fixed;z-index:500;left:0;right:0;bottom:calc(56px + var(--sb));padding:12px 12px 10px;background:linear-gradient(transparent,var(--glass) 18px);}
-.cardIn{background:var(--glass);border:1px solid var(--line);border-radius:22px;padding:10px 12px 12px;backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px)}
+.cardIn{background:var(--glass);border:1px solid var(--line);border-radius:22px;padding:10px 12px 12px;}
 .fcb{display:grid;grid-template-columns:1fr 1.5fr 1fr;align-items:end;text-align:center}
 .fcb small{display:block;font-size:11px;font-weight:600;color:var(--mute);letter-spacing:.02em}
 .fcb .side{font-size:34px;font-weight:600;line-height:1}
@@ -375,7 +376,26 @@ function autoGreenCapture(){if(!C||editing||preview||!C.greens.length)return;con
   if(k<0){onGreenN=0;return}if(++onGreenN<3)return;onGreenN=0;const o=OV[h.n]||{};OV[h.n]={tee:o.tee||h.tee||null,gc:gCent(k),gp:C.greens[k]};autoMap();LS.set('over.'+C.key,OV);hzCache={};drawHole(false);toast('Green saved for hole '+h.n+'. Next round it\'s mapped.')}
 
 /* ---------- hole helpers ---------- */
-function H(i=hi){const b=C.holes[i];const o=OV[b.n];if(!o)return b;const h={...b};if(o.tee)h.tee=o.tee;if(o.gc){h.gc=o.gc;h.gp=o.gp||null}
+// Rounded green outlines: centripetal Catmull-Rom curve through the outline points
+const smC=new WeakMap();
+function smooth(poly){if(!poly||poly.length<3)return poly;const c0=smC.get(poly);if(c0)return c0;
+  let pts=poly;if(pts.length>3&&dist(pts[0],pts[pts.length-1])<0.5)pts=pts.slice(0,-1);
+  if(pts.length<3||pts.length>40){smC.set(poly,poly);return poly}
+  const o=pts[0],f=proj(o),u=unproj(o),q=pts.map(f),n=q.length,out=[];
+  const tj=(ti,a,b)=>ti+Math.max(1e-3,Math.sqrt(Math.hypot(b[0]-a[0],b[1]-a[1])));
+  const L=(a,b,wa,wb)=>[a[0]*wa+b[0]*wb,a[1]*wa+b[1]*wb];
+  const steps=n<8?10:6;
+  for(let i=0;i<n;i++){const p0=q[(i-1+n)%n],p1=q[i],p2=q[(i+1)%n],p3=q[(i+2)%n];const t0=0,t1=tj(t0,p0,p1),t2=tj(t1,p1,p2),t3=tj(t2,p2,p3);
+    for(let k=0;k<steps;k++){const t=t1+(t2-t1)*k/steps;
+      const A1=L(p0,p1,(t1-t)/(t1-t0),(t-t0)/(t1-t0)),A2=L(p1,p2,(t2-t)/(t2-t1),(t-t1)/(t2-t1)),A3=L(p2,p3,(t3-t)/(t3-t2),(t-t2)/(t3-t2));
+      const B1=L(A1,A2,(t2-t)/(t2-t0),(t-t0)/(t2-t0)),B2=L(A2,A3,(t3-t)/(t3-t1),(t-t1)/(t3-t1));
+      out.push(u(L(B1,B2,(t2-t)/(t2-t1),(t-t1)/(t2-t1))))}}
+  smC.set(poly,out);return out}
+// tapped points in any order -> ordered around their center so the outline never crosses itself
+function ringOrder(pts){if(pts.length<3)return pts;let la=0,lo=0;pts.forEach(p=>{la+=p[0];lo+=p[1]});la/=pts.length;lo/=pts.length;const k=Math.cos(la*D2R);
+  return pts.slice().sort((a,b)=>Math.atan2(a[0]-la,(a[1]-lo)*k)-Math.atan2(b[0]-la,(b[1]-lo)*k))}
+function H(i=hi){const h=H0(i);if(h.gp){const sm=smooth(h.gp);if(sm!==h.gp)return {...h,gp:sm}}return h}
+function H0(i){const b=C.holes[i];const o=OV[b.n];if(!o)return b;const h={...b};if(o.tee)h.tee=o.tee;if(o.gc){h.gc=o.gc;h.gp=o.gp||null}
   if(b.line&&b.line.length>2){h.line=b.line.slice();if(o.tee)h.line[0]=o.tee;if(o.gc)h.line[h.line.length-1]=o.gc}else h.line=h.tee&&h.gc?[h.tee,h.gc]:null;return h}
 function holeYds(h){if(C.tees&&C.tees[S.tee])return C.tees[S.tee][h.n-1]*(S.units==='yd'?1:1/YD);return h.line?lineLen(h.line)*U():null}
 function hazards(i){if(hzCache[i])return hzCache[i];const h=H(i);if(!h.line){return hzCache[i]=[]}
@@ -443,7 +463,7 @@ function drawHole(reframe){if(!C||!map)return;gStatic.clearLayers();target=null;
   if(h.line)L.polyline(h.line,{color:'#fff',weight:2,opacity:.55,dashArray:'4 8',interactive:false}).addTo(gStatic);
   if(h.gp)L.polygon(h.gp,{color:'#fff',weight:1.6,opacity:.85,fill:false,interactive:false}).addTo(gStatic);
   if(h.tee)L.circleMarker(h.tee,{radius:5,color:'#fff',weight:2,fillColor:'#2a6',fillOpacity:1,interactive:false}).addTo(gStatic);
-  if(editing||pinMode)C.greens.forEach((g,k)=>{const hot=editing&&editing.cands&&editing.cands.includes(k);L.polygon(g,{color:hot?'#ffd21f':'#fff',weight:hot?3:1,opacity:hot?1:.45,fillOpacity:hot?.22:.04,interactive:false}).addTo(gStatic)});
+  if(editing||pinMode)C.greens.forEach((g,k)=>{const hot=editing&&editing.cands&&editing.cands.includes(k);L.polygon(smooth(g),{color:hot?'#ffd21f':'#fff',weight:hot?3:1,opacity:hot?1:.45,fillOpacity:hot?.22:.04,interactive:false}).addTo(gStatic)});
   updHeader();if(preview&&(!virt||reframe&&!editing)){virt=h.tee||(h.gc?dest(h.gc,180,150):C.center);updPlayerElev()}if(reframe)frame(true);render()}
 function onMapClick(e){const p=[e.latlng.lat,e.latlng.lng];if(editing)return editClick(p);
   const h=H();if(pinMode){if(!h.gc)return;const ok=h.gp?inPoly(p,h.gp)||dist(p,h.gc)<12:dist(p,h.gc)<30;if(!ok){toast('Tap on the green to place the pin');return}round.pins[h.n]=p;saveRound();pinMode=false;$('#rbPin').classList.remove('on');drawHole(false);toast('Pin set for hole '+h.n,'Reset',()=>{delete round.pins[h.n];saveRound();drawHole(false)});return}
@@ -640,10 +660,10 @@ function editBanner(){const b=$('#banner');b.hidden=false;const h=H();const e=ed
     if(k==='skip')finishEdit()}}
 function editClick(p){const e=editing;
   if(e.step==='tee'){e.tee=p;e.step='green';drawEdit();editBanner();return}
-  if(e.step==='green'){const g=C.greens.find(g=>inPoly(p,g));if(g){e.gc=centroid(g);e.gp=g.slice();finishEdit();return}e.gc=p;e.step='edge';drawEdit();editBanner();return}
+  if(e.step==='green'){const g=C.greens.find(g=>inPoly(p,g));if(g){e.gc=centroid(g);e.gp=g.slice();e.snapped=1;finishEdit();return}e.gc=p;e.step='edge';drawEdit();editBanner();return}
   e.gp.push(p);drawEdit();editBanner()}
-function drawEdit(){gDyn.clearLayers();const e=editing;if(e.tee)L.circleMarker(e.tee,{radius:7,color:'#fff',fillColor:'#2a6',fillOpacity:1,weight:2}).addTo(gDyn);if(e.gc)L.marker(e.gc,{icon:icon('gd')}).addTo(gDyn);if(e.gp.length)L.polygon(e.gp,{color:'#ffd21f',weight:2,fillOpacity:.15}).addTo(gDyn);e.gp.forEach(p=>L.marker(p,{icon:icon('vx')}).addTo(gDyn))}
-function finishEdit(){const e=editing,h=H();const o={tee:e.tee||h.tee};if(e.gc){o.gc=e.gp.length>2?centroid(e.gp):e.gc;o.gp=e.gp.length>2?e.gp:null}else if(h.gc){o.gc=h.gc;o.gp=h.gp}
+function drawEdit(){gDyn.clearLayers();const e=editing;if(e.tee)L.circleMarker(e.tee,{radius:7,color:'#fff',fillColor:'#2a6',fillOpacity:1,weight:2}).addTo(gDyn);if(e.gc)L.marker(e.gc,{icon:icon('gd')}).addTo(gDyn);if(e.gp.length)L.polygon(e.gp.length>2?smooth(ringOrder(e.gp)):e.gp,{color:'#ffd21f',weight:2,fillOpacity:.15}).addTo(gDyn);e.gp.forEach(p=>L.marker(p,{icon:icon('vx')}).addTo(gDyn))}
+function finishEdit(){const e=editing,h=H();if(e.gp.length>2&&!e.snapped)e.gp=ringOrder(e.gp);const o={tee:e.tee||h.tee};if(e.gc){o.gc=e.gp.length>2?centroid(e.gp):e.gc;o.gp=e.gp.length>2?e.gp:null}else if(h.gc){o.gc=h.gc;o.gp=h.gp}
   OV[h.n]=o;autoMap();LS.set('over.'+C.key,OV);hzCache={};editing=null;$('#banner').hidden=true;const k=[o.tee,o.gc].filter(Boolean);k.forEach(p=>elevOf(p).then(()=>{saveElev();render()}));drawHole(true);toast('Hole '+h.n+' saved'+(o.gp?'':' · trace the green edge later for exact front/back'))}
 
 /* ---------- modal & tabs ---------- */
@@ -671,7 +691,8 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
+const VER='4';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!shot&&!dragging)location.reload()}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
 window.addEventListener('resize',()=>{map&&map.invalidateSize();render()});
 function appIcon(){try{const c=document.createElement('canvas');c.width=c.height=180;const x=c.getContext('2d');x.fillStyle='#0f3a22';x.fillRect(0,0,180,180);x.fillStyle='#1f6b3c';x.beginPath();x.ellipse(90,128,70,24,0,0,7);x.fill();x.fillStyle='#fff';x.fillRect(86,30,7,100);x.fillStyle='#ffd21f';x.beginPath();x.moveTo(93,30);x.lineTo(140,48);x.lineTo(93,66);x.fill();const l=document.createElement('link');l.rel='apple-touch-icon';l.href=c.toDataURL('image/png');document.head.appendChild(l)}catch(e){}}
