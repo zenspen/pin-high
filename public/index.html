@@ -181,6 +181,10 @@ table.sc{border-collapse:collapse;width:100%;font-size:15px}
 .flag span::after{content:"";position:absolute;left:3px;top:0;border-left:16px solid var(--red);border-top:6px solid transparent;border-bottom:6px solid transparent}
 .vx{position:relative}.vx span{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:var(--flag);border:2px solid #141a0e}
 #glance{position:fixed;left:0;right:0;top:0;height:100vh;height:100lvh;z-index:1150;background:#000;box-shadow:0 300px 0 #000;color:#c9c9c9;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;padding:calc(var(--st) + 20px) 16px calc(var(--sb) + 20px);text-align:center}
+#gBody{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px}
+#gDial{position:absolute;right:0;bottom:0;width:190px;height:190px;touch-action:none;opacity:.5;transition:opacity .5s}
+#gDial.act{opacity:1;transition:opacity .1s}
+#gDial svg{width:100%;height:100%;display:block;overflow:visible}
 #glance .gh{font:600 24px/1 "Barlow Condensed",sans-serif;color:#555}
 #glance .gm{font:700 clamp(150px,52vw,300px)/.82 "Barlow Condensed",sans-serif;letter-spacing:-.02em;color:#cfcfcf}
 #glance .gl{font:600 13px Inter,sans-serif;color:#4a4a4a}
@@ -191,7 +195,7 @@ table.sc{border-collapse:collapse;width:100%;font-size:15px}
 #glance .ga{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;font-size:15px;color:#6a6a6a}
 #glance .ga span{white-space:nowrap}
 #glance .ga i{font-style:normal;display:inline-block}
-#glance .gx{position:absolute;bottom:calc(var(--sb) + 18px);left:0;right:0;font-size:12px;color:#262626}
+#glance .gx{position:absolute;bottom:calc(var(--sb) + 18px);left:20px;right:auto;text-align:left;font-size:12px;color:#262626}
 @media (display-mode:standalone){html,body{height:100vh}}
 @media (min-width:700px){#card{left:auto;width:420px;right:12px}.mbox{max-width:520px;margin:0 auto;border-radius:24px 24px 0 0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
@@ -239,7 +243,7 @@ table.sc{border-collapse:collapse;width:100%;font-size:15px}
 <div id="modal" class="modal" hidden></div>
 <div id="load" hidden><div><span class="spin"></span><span id="loadTxt">Loading…</span></div></div>
 <div id="toast" hidden></div>
-<div id="glance" hidden></div>
+<div id="glance" hidden><div id="gBody"></div><div id="gDial" aria-label="Score dial"><svg viewBox="0 0 190 190"><g id="gdRing"></g></svg></div></div>
 
 <script>
 {
@@ -524,7 +528,33 @@ $('#cardIn').addEventListener('click',e=>{const b=e.target.closest('[data-a]');i
 let glanceOn=false;
 function setGlance(on){glanceOn=on;$('#glance').hidden=!on;document.documentElement.style.background=on?'#000':'';const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=on?'#000000':'#0a130e';if(on){wake();drawGlance()}}
 $('#glance').onclick=()=>setGlance(false);
-function drawGlance(){const g=$('#glance');const h=H(),P=pos(),G=pinOf(h)||h.gc;const head=`<div class="gh">Hole ${h.n} · Par ${h.par}${h.hcp?' · Hcp '+h.hcp:''}</div>`;
+/* thumb score dial: rotates with your thumb, snaps to each stroke with a little magnetism and a haptic tick */
+const hapt=(()=>{let lab=null;return ()=>{try{if(navigator.vibrate){navigator.vibrate(7);return}
+  if(!lab){const i=document.createElement('input');i.type='checkbox';i.setAttribute('switch','');i.id='hx';i.style.cssText='position:fixed;left:-200px;top:0;opacity:0;pointer-events:none';
+    lab=document.createElement('label');lab.htmlFor='hx';lab.style.cssText='position:fixed;left:-200px;top:0';document.body.append(i,lab)}lab.click()}catch(e){}}})();
+const SNAME={'-3':'Albatross','-2':'Eagle','-1':'Birdie','0':'Par','1':'Bogey','2':'Double','3':'Triple'};
+const DL={disp:4,target:4,val:4,drag:null,raf:0,set:false,hole:-1};
+const dialEl=$('#gDial');
+function dialSync(){if(DL.drag||!C||!round)return;const h=H(),sc=round.scores[0][hi];const v=sc??h.par;if(DL.hole!==hi){DL.disp=v;DL.hole=hi}DL.val=v;DL.target=v;DL.set=sc!=null;dialAnim()}
+function dialDraw(){const h=H(),par=h.par,cx=190,cy=190,step=18;let t='';
+  t+=`<path d="M ${cx-152} ${cy} A 152 152 0 0 1 ${cx} ${cy-152} L ${cx} ${cy-116} A 116 116 0 0 0 ${cx-116} ${cy} Z" fill="#0c0c0c"/>`;
+  for(let s=Math.max(1,Math.floor(DL.disp)-4);s<=Math.ceil(DL.disp)+4;s++){const a=(225+(DL.disp-s)*step)*D2R;if(a<172*D2R||a>278*D2R)continue;
+    const on=s===DL.val,x=cx+134*Math.cos(a),y=cy+134*Math.sin(a);const fade=Math.max(0,1-Math.abs(225-a/D2R)/55);
+    t+=`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="${on?24:17}" fill="${on?(DL.set?'#9a9a9a':'#5a5a5a'):'#2e2e2e'}" opacity="${(.35+.65*fade).toFixed(2)}">${s}</text>`;
+    const r1=117,r2=122;t+=`<line x1="${cx+r1*Math.cos(a)}" y1="${cy+r1*Math.sin(a)}" x2="${cx+r2*Math.cos(a)}" y2="${cy+r2*Math.sin(a)}" stroke="#262626" stroke-width="2"/>`}
+  const ia=225*D2R;t+=`<circle cx="${cx+108*Math.cos(ia)}" cy="${cy+108*Math.sin(ia)}" r="3" fill="${DL.drag?'#8a8a8a':'#3a3a3a'}"/>`;
+  const k=String(DL.val-par);t+=`<text x="${cx-62}" y="${cy-30}" text-anchor="middle" font-family="Inter,sans-serif" font-size="11" font-weight="600" fill="${DL.drag?'#6a6a6a':'#2c2c2c'}">${DL.set||DL.drag?(SNAME[k]||(DL.val-par>0?'+':'')+(DL.val-par)):'score'}</text>`;
+  $('#gdRing').innerHTML=t}
+function dialAnim(){if(DL.raf)return;const tick=()=>{const d=DL.target-DL.disp;DL.disp+=d*(DL.drag?.32:.18);if(Math.abs(d)<.002&&!DL.drag)DL.disp=DL.target;dialDraw();DL.raf=Math.abs(DL.target-DL.disp)>.002||DL.drag?requestAnimationFrame(tick):0};DL.raf=requestAnimationFrame(tick)}
+const dAng=e=>{const r=dialEl.getBoundingClientRect();return Math.atan2(e.clientY-r.bottom,e.clientX-r.right)/D2R};
+dialEl.addEventListener('click',e=>e.stopPropagation());
+dialEl.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault();try{dialEl.setPointerCapture(e.pointerId)}catch(x){}let a=dAng(e);if(a<0)a+=360;DL.drag={a0:a,v0:DL.val,moved:false};dialEl.classList.add('act');dialAnim()});
+dialEl.addEventListener('pointermove',e=>{if(!DL.drag)return;let a=dAng(e);if(a<0)a+=360;const raw=DL.drag.v0+(a-DL.drag.a0)/18;const v=Math.max(1,Math.min(H().par+6,Math.round(raw)));
+  if(Math.abs(a-DL.drag.a0)>3)DL.drag.moved=true;if(v!==DL.val){DL.val=v;hapt()}DL.target=v+(Math.max(1,Math.min(H().par+6,raw))-v)*.35});
+const dialEnd=()=>{if(!DL.drag)return;const moved=DL.drag.moved;DL.drag=null;DL.target=DL.val;dialEl.classList.remove('act');
+  if(moved&&round){round.scores[0][hi]=DL.val;DL.set=true;saveRound();hapt();render()}dialAnim()};
+dialEl.addEventListener('pointerup',dialEnd);dialEl.addEventListener('pointercancel',dialEnd);
+function drawGlance(){const g=$('#gBody');dialSync();const h=H(),P=pos(),G=pinOf(h)||h.gc;const head=`<div class="gh">Hole ${h.n} · Par ${h.par}${h.hcp?' · Hcp '+h.hcp:''}</div>`;
   if(!G||!P){g.innerHTML=head+`<div class="gl" style="font-size:18px">${!G?'This hole isn\'t mapped yet':'Waiting for GPS…'}</div><div class="gx">Tap anywhere to exit</div>`;return}
   const dC=dist(P,G);let fb,est=false;if(h.gp)fb=frontBack(P,h.gp,G);else{fb=[Math.max(0,dC-12/YD),dC+12/YD];est=true}
   const eP=playerElev!=null&&playerElevAt&&dist(playerElevAt,P)<25?playerElev:null;const pl=playsLike(dC,P,G,eP,eAt(h.gc));const cl=clubFor(pl.plays);
@@ -534,7 +564,7 @@ function drawGlance(){const g=$('#glance');const h=H(),P=pos(),G=pinOf(h)||h.gc;
   g.innerHTML=head+`<div class="gl">${pinOf(h)?'PIN':'MIDDLE'}</div><div class="gm">${fmt(dC)}</div>
    <div class="gfb"><div><b>${est?'≈':''}${fmt(fb[0])}</b><span class="gl">Front</span></div><div><b>${est?'≈':''}${fmt(fb[1])}</b><span class="gl">Back</span></div></div>
    ${dC>20?`<div class="gp">Plays ${pY}${cl?`<span class="club">${esc(cl[0])}</span>`:''}</div>`:''}
-   <div class="ga">${e?`<span>${e.ft>=0?'▲':'▼'} ${Math.abs(Math.round(e.ft))} ft</span>`:''}${wind}${wx?`<span>${Math.round(wx.t)}°F</span>`:''}${acc?`<span>${acc}</span>`:''}${sc?`<span>Score ${sc}</span>`:''}</div>
+   <div class="ga">${e?`<span>${e.ft>=0?'▲':'▼'} ${Math.abs(Math.round(e.ft))} ft</span>`:''}${wind}${wx?`<span>${Math.round(wx.t)}°F</span>`:''}${acc?`<span>${acc}</span>`:''}</div>
    <div class="gx">Tap anywhere to exit</div>`}
 
 /* ---------- header ---------- */
@@ -712,7 +742,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='6';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='7';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
 window.addEventListener('resize',()=>{map&&map.invalidateSize();render()});
