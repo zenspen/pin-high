@@ -178,6 +178,19 @@ table.sc{border-collapse:collapse;width:100%;font-size:15px}
 .flag{position:relative}.flag span{position:absolute;left:-2px;top:-34px;width:3px;height:34px;background:#fff;box-shadow:0 1px 3px rgba(0,0,0,.6)}
 .flag span::after{content:"";position:absolute;left:3px;top:0;border-left:16px solid var(--red);border-top:6px solid transparent;border-bottom:6px solid transparent}
 .vx{position:relative}.vx span{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:var(--flag);border:2px solid #141a0e}
+#glance{position:fixed;inset:0;z-index:1150;background:#000;color:#fff;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;padding:calc(var(--st) + 20px) 16px calc(var(--sb) + 20px);text-align:center}
+#glance .gh{font:600 26px/1 "Barlow Condensed",sans-serif;color:#9aa69e}
+#glance .gm{font:700 clamp(150px,52vw,300px)/.82 "Barlow Condensed",sans-serif;letter-spacing:-.02em}
+#glance .gl{font:600 13px Inter,sans-serif;color:#7d8981}
+#glance .gfb{display:flex;gap:clamp(36px,14vw,90px);margin-top:6px}
+#glance .gfb b{display:block;font:600 clamp(52px,16vw,84px)/1 "Barlow Condensed",sans-serif;color:#d6ddd8}
+#glance .gp{font:700 clamp(40px,12vw,64px)/1 "Barlow Condensed",sans-serif;color:var(--flag);margin-top:14px;display:flex;align-items:center;gap:14px}
+#glance .gp .club{font-size:.55em;padding:4px 12px;border-radius:12px}
+#glance .ga{display:flex;gap:8px;flex-wrap:wrap;justify-content:center;font-size:15px;color:#c3ccc6}
+#glance .ga span{border:1px solid #2a332d;border-radius:999px;padding:5px 12px;white-space:nowrap}
+#glance .ga i{font-style:normal;display:inline-block}
+#glance .gx{position:absolute;bottom:calc(var(--sb) + 18px);left:0;right:0;font-size:13px;color:#5f6b63}
+#glance .gm .mid{color:#fff}
 @media (min-width:700px){#card{left:auto;width:420px;right:12px}.mbox{max-width:520px;margin:0 auto;border-radius:24px 24px 0 0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -224,6 +237,7 @@ table.sc{border-collapse:collapse;width:100%;font-size:15px}
 <div id="modal" class="modal" hidden></div>
 <div id="load" hidden><div><span class="spin"></span><span id="loadTxt">Loading…</span></div></div>
 <div id="toast" hidden></div>
+<div id="glance" hidden></div>
 
 <script>
 {
@@ -428,14 +442,32 @@ function drawCard(){const el=$('#cardIn');if(!C){el.innerHTML='<div class="empty
       tgtTxt=`<div class="plays" style="margin-top:6px"><span class="pl">To target <b>${fmt(d1)}</b></span><span class="pl">plays <b>${Math.round(pt.plays*(S.units==='yd'?1:1/YD))}</b></span>${ct?`<span class="club">${esc(ct[0])}</span>`:''}</div><div class="adj"><span>then ${fmt(d2)} to the ${pinOf(h)?'pin':'middle'}</span><span>tap the target to clear</span></div>`}
     const hz=hzList(h,P,G).slice(0,5).map(z=>`<span class="${z.k}">${z.k==='sand'?'Bunker':'Water'} ${z.side} ${fmt(z.reach)}–${fmt(z.carry)}</span>`).join('');
     const src=eSrc(h.gc);
-    html=`<div class="fcb"><div><small>Front</small><span class="num side ${est?'est':''}">${est?'≈':''}${fmt(fb[0])}</span></div><div><small>${pinOf(h)?'Pin':'Middle'}</small><span class="num mid">${fmt(dC)}</span></div><div><small>Back</small><span class="num side ${est?'est':''}">${est?'≈':''}${fmt(fb[1])}</span></div></div>
+    html=`<div class="fcb"><div><small>Front</small><span class="num side ${est?'est':''}">${est?'≈':''}${fmt(fb[0])}</span></div><div data-a="glance"><small>${pinOf(h)?'Pin':'Middle'} · tap for glance</small><span class="num mid">${fmt(dC)}</span></div><div><small>Back</small><span class="num side ${est?'est':''}">${est?'≈':''}${fmt(fb[1])}</span></div></div>
       ${target?tgtTxt:`<div class="plays"><span class="pl">Plays like<b>${Math.round(pY)}</b></span>${cl&&dC>20?`<span class="club">${esc(cl[0])}</span>`:''}</div><div class="adj">${adjChips(pl)}${src==='M'?'<span>elev ≈ 30 m model</span>':''}${(eP==null&&S.useElev)?'<span>elevation loading</span>':''}</div>`}
       ${hz&&!target?`<div class="hz">${hz}</div>`:''}
       <div class="acts"><button class="btn ${shot?'red':''}" data-a="shot">${shot?'At my ball · '+fmt(dist(shot.from,P)):'Track shot'}</button><button class="btn primary" data-a="score">${scoreBtn(h)}</button></div>`}
+  if(glanceOn)drawGlance();
   el.innerHTML=html;document.documentElement.style.setProperty('--card',($('#card').offsetHeight+56)+'px')}
 function scoreBtn(h){const v=round&&round.scores[0][h.n-1];return v?'Score · '+v:'Enter score'}
 $('#cardIn').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
-  if(a==='edit')startEdit();else if(a==='score')openScore(hi);else if(a==='preview')enterPreview(true);else if(a==='shot')shotTap()});
+  if(a==='edit')startEdit();else if(a==='score')openScore(hi);else if(a==='preview')enterPreview(true);else if(a==='shot')shotTap();else if(a==='glance')setGlance(true)});
+
+/* ---------- glance mode ---------- */
+let glanceOn=false;
+function setGlance(on){glanceOn=on;$('#glance').hidden=!on;if(on){wake();drawGlance()}}
+$('#glance').onclick=()=>setGlance(false);
+function drawGlance(){const g=$('#glance');const h=H(),P=pos(),G=pinOf(h)||h.gc;const head=`<div class="gh">Hole ${h.n} · Par ${h.par}${h.hcp?' · Hcp '+h.hcp:''}</div>`;
+  if(!G||!P){g.innerHTML=head+`<div class="gl" style="font-size:18px">${!G?'This hole isn\'t mapped yet':'Waiting for GPS…'}</div><div class="gx">Tap anywhere to exit</div>`;return}
+  const dC=dist(P,G);let fb,est=false;if(h.gp)fb=frontBack(P,h.gp,G);else{fb=[Math.max(0,dC-12/YD),dC+12/YD];est=true}
+  const eP=playerElev!=null&&playerElevAt&&dist(playerElevAt,P)<25?playerElev:null;const pl=playsLike(dC,P,G,eP,eAt(h.gc));const cl=clubFor(pl.plays);
+  const pY=Math.round(pl.plays*(S.units==='yd'?1:1/YD));const e=pl.parts.find(x=>x.k==='e');
+  let wind='';if(wx&&wx.ws>=1){const rot=wx.wd+180-bearing(P,G);wind=`<span><i style="transform:rotate(${rot}deg)">↑</i> ${Math.round(wx.ws)}${wx.wg>wx.ws+4?'–'+Math.round(wx.wg):''} mph</span>`}
+  const acc=preview?'Preview':(me.pos?'GPS ±'+Math.round((me.acc||0)*U())+' '+(S.units==='yd'?'yd':'m'):'');const sc=round&&round.scores[0][h.n-1];
+  g.innerHTML=head+`<div class="gl">${pinOf(h)?'PIN':'MIDDLE'}</div><div class="gm">${fmt(dC)}</div>
+   <div class="gfb"><div><b>${est?'≈':''}${fmt(fb[0])}</b><span class="gl">Front</span></div><div><b>${est?'≈':''}${fmt(fb[1])}</b><span class="gl">Back</span></div></div>
+   ${dC>20?`<div class="gp">Plays ${pY}${cl?`<span class="club">${esc(cl[0])}</span>`:''}</div>`:''}
+   <div class="ga">${e?`<span>${e.ft>=0?'▲':'▼'} ${Math.abs(Math.round(e.ft))} ft</span>`:''}${wind}${wx?`<span>${Math.round(wx.t)}°F</span>`:''}${acc?`<span>${acc}</span>`:''}${sc?`<span>Score ${sc}</span>`:''}</div>
+   <div class="gx">Tap anywhere to exit</div>`}
 
 /* ---------- header ---------- */
 function updHeader(){if(!C)return;const h=H();$('#holeNo').textContent=h.n;const y=holeYds(h);
