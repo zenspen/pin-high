@@ -1,0 +1,8 @@
+{
+  // Deploys to https://pin-high.workbench-co.workers.dev
+  "name": "pin-high",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./public"
+  }
+}
