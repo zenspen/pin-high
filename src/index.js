@@ -151,6 +151,78 @@ async function putCourse(req, env, key) {
     .bind(key, text, greens, Date.now()).run();
   return json({ ok: true });
 }
+// ---- Course outlines from OpenStreetMap, fetched once by the server and cached for everyone ----
+const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+async function overpass(q) {
+  let last;
+  for (const u of OVERPASS) {
+    try {
+      const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 28000);
+      const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'PinHigh/1.0 (golf GPS; pin-high.workbench-co.workers.dev)' }, signal: ac.signal });
+      clearTimeout(t);
+      if (r.ok) return await r.json();
+      last = new Error('overpass ' + r.status);
+    } catch (e) { last = e; }
+  }
+  throw last || new Error('overpass');
+}
+const KEEP_TAGS = ['golf', 'ref', 'par', 'handicap', 'natural', 'water'];
+function compact(el) {
+  const t = {}; for (const k of KEEP_TAGS) if (el.tags && el.tags[k] != null) t[k] = el.tags[k];
+  const g = a => a.map(p => [+p.lat.toFixed(7), +p.lon.toFixed(7)]);
+  const o = { type: el.type, tags: t };
+  if (el.type === 'node') { o.lat = el.lat; o.lon = el.lon; }
+  if (el.geometry) o.geometry = g(el.geometry);
+  if (el.members) o.members = el.members.filter(m => m.role !== 'inner' && m.geometry).map(m => ({ role: m.role, geometry: g(m.geometry) }));
+  return o;
+}
+async function courseOSM(env, key, url) {
+  const fresh = url.searchParams.get('fresh') === '1';
+  const row = await env.DB.prepare('SELECT name, bb, data, updated FROM osm WHERE key = ?').bind(key).first();
+  if (row && !fresh && Date.now() - row.updated < 30 * 864e5) return new Response(`{"name":${JSON.stringify(row.name)},"bb":${row.bb},"elements":${row.data}}`, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  const lat = num(url.searchParams.get('lat'), -90, 90), lon = num(url.searchParams.get('lon'), -180, 180);
+  let bb = (url.searchParams.get('bb') || '').split(',').map(Number); if (bb.length !== 4 || bb.some(x => !Number.isFinite(x))) bb = null;
+  let name = clip(url.searchParams.get('name'), 120);
+  if (!bb) {
+    if (lat == null || lon == null) return row ? courseOSM(env, key, new URL(url.origin)) : json({ error: 'Location needed' }, 400);
+    let re = null; try { const m = clip(url.searchParams.get('m'), 80); if (m) re = new RegExp(m, 'i'); } catch { }
+    const j = await overpass(`[out:json][timeout:25];(way["leisure"="golf_course"](around:2500,${lat},${lon});relation["leisure"="golf_course"](around:2500,${lat},${lon}););out tags bb center;`);
+    const els = (j.elements || []).filter(e => e.bounds && e.center);
+    const d = e => meters([lat, lon], [e.center.lat, e.center.lon]);
+    let pick = re ? els.filter(e => re.test((e.tags && e.tags.name) || '')).sort((a, b) => d(a) - d(b))[0] : null;
+    if (!pick) pick = els.sort((a, b) => d(a) - d(b))[0];
+    if (pick) { bb = [pick.bounds.minlat, pick.bounds.minlon, pick.bounds.maxlat, pick.bounds.maxlon]; if (!name && pick.tags && pick.tags.name) name = pick.tags.name; }
+    else bb = [lat - .009, lon - .011, lat + .009, lon + .011];
+  }
+  const p = .0012, b = `${bb[0] - p},${bb[1] - p},${bb[2] + p},${bb[3] + p}`;
+  const j = await overpass(`[out:json][timeout:45];(way["golf"](${b});relation["golf"](${b});node["golf"="tee"](${b});way["natural"="water"](${b});relation["natural"="water"](${b}););out geom;`);
+  const els = (j.elements || []).map(compact);
+  const data = JSON.stringify(els);
+  if (data.length < 1800000 && els.length) await env.DB.prepare('INSERT INTO osm (key, name, bb, data, n, updated) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET name = excluded.name, bb = excluded.bb, data = excluded.data, n = excluded.n, updated = excluded.updated')
+    .bind(key, name, JSON.stringify(bb), data, els.length, Date.now()).run();
+  return new Response(`{"name":${JSON.stringify(name)},"bb":${JSON.stringify(bb)},"elements":${data}}`, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+}
+
+// ---- Feedback: bugs and feature ideas, readable by the app owner ----
+const ADMIN_IDS = ['4fabca81-fdce-42ff-bf22-28705da40eb4'];
+async function postFeedback(req, env) {
+  const b = await body(req); if (!b) return json({ error: 'Bad request' }, 400);
+  const text = clip(b.text, 4000); if (text.length < 3) return json({ error: 'Tell us a bit more' }, 400);
+  const me = await auth(env, b);
+  const recent = me ? await env.DB.prepare('SELECT count(*) AS n FROM feedback WHERE profile = ? AND created > ?').bind(me.id, Date.now() - 3600e3).first() : null;
+  if (recent && recent.n > 20) return json({ error: 'Thanks! That\'s plenty for this hour.' }, 429);
+  await env.DB.prepare('INSERT INTO feedback (profile, name, kind, text, context, created) VALUES (?, ?, ?, ?, ?, ?)')
+    .bind(me ? me.id : null, me ? me.name : clip(b.name, 40) || null, b.kind === 'bug' ? 'bug' : 'idea', text, clip(JSON.stringify(b.context || {}), 2000), Date.now()).run();
+  return json({ ok: true });
+}
+async function listFeedback(req, env) {
+  const b = await body(req); const me = await auth(env, b);
+  if (!me || !ADMIN_IDS.includes(me.id)) return json({ error: 'Not allowed' }, 403);
+  if (b.done) await env.DB.prepare('UPDATE feedback SET done = 1 WHERE id = ?').bind(Number(b.done)).run();
+  const rows = (await env.DB.prepare('SELECT id, name, kind, text, context, created, done FROM feedback ORDER BY done, created DESC LIMIT 200').all()).results;
+  return json({ items: rows });
+}
+
 // Shared hole map per course: tee spot, green center and green outline. Newest edit wins; everyone gets it.
 const pt = v => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) && Math.abs(v[0]) <= 90 && Math.abs(v[1]) <= 180 ? [+v[0].toFixed(7), +v[1].toFixed(7)] : null;
 async function getMap(env, course) {
@@ -208,6 +280,9 @@ export default {
         let x;
         if ((x = p.match(/^\/api\/profile\/([\w-]{8,64})\/stats$/)) && m === 'GET') return await stats(env, x[1]);
         if (p === '/api/round' && m === 'POST') return await createRound(req, env);
+        if (p === '/api/feedback' && m === 'POST') return await postFeedback(req, env);
+        if (p === '/api/feedback/list' && m === 'POST') return await listFeedback(req, env);
+        if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/osm$/)) && m === 'GET') return await courseOSM(env, x[1], url);
         if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/data$/))) {
           if (m === 'GET') return await getCourse(env, x[1]);
           if (m === 'POST') return await putCourse(req, env, x[1]);
