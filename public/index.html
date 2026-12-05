@@ -277,10 +277,13 @@ const PRESETS=[{key:'hlj',name:'Harry L. Jones Sr. Golf Course',city:'Charlotte,
  tees:{Black:[583,420,181,505,203,400,457,308,398,420,185,414,244,549,436,522,408,394],Blue:[552,388,159,469,187,382,430,294,373,403,145,400,225,518,389,475,379,383],White:[508,342,120,411,137,324,354,261,334,347,121,357,162,481,364,428,353,335],Red:[468,280,92,367,103,250,280,211,200,301,116,293,125,329,280,331,278,305]}}];
 
 /* ---------- state ---------- */
-const DEF={units:'yd',tee:'Blue',players:['Spencer'],elevPct:100,useElev:true,useWind:true,useTemp:true,baseTemp:72,arcs:true,wake:true,
+const DEF={units:'yd',tee:'Blue',players:['Me'],elevPct:100,useElev:true,useWind:true,useTemp:true,baseTemp:72,arcs:true,wake:true,
  clubs:[['Dr',255],['3W',232],['5W',215],['4H',200],['5i',187],['6i',176],['7i',165],['8i',153],['9i',140],['PW',127],['GW',112],['SW',96],['LW',78]]};
 const S=Object.assign({},DEF,LS.get('settings',{}));
 const saveS=()=>LS.set('settings',S);
+// Spencer's bag, smoothed to even gaps (Dr 275 / 7i 178 / 8i 166 anchors)
+const SPENCER_BAG=[['Dr',275],['3W',248],['5W',232],['4H',217],['5i',204],['6i',191],['7i',178],['8i',166],['9i',154],['PW',142],['GW',128],['SW',112],['LW',96]];
+if(S.bagV!==2&&(S.players||[])[0]==='Spencer'){S.clubs=SPENCER_BAG.map(c=>c.slice());S.bagV=2;saveS()}
 let C=null,OV={},hi=0,round=null,shotLog=LS.get('shots',[]);
 let me={pos:null,acc:null,t:0,buf:[]},preview=false,virt=null,target=null,pinMode=false,editing=null,tab='play';
 let elevC=LS.get('elev',{}),wx=null,playerElev=null,playerElevAt=null,hzCache={};
@@ -709,7 +712,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='5';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='6';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
 window.addEventListener('resize',()=>{map&&map.invalidateSize();render()});
