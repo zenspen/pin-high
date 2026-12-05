@@ -137,8 +137,8 @@ async function stats(env, id) {
 // Shared hole map per course: tee spot, green center and green outline. Newest edit wins; everyone gets it.
 const pt = v => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) && Math.abs(v[0]) <= 90 && Math.abs(v[1]) <= 180 ? [+v[0].toFixed(7), +v[1].toFixed(7)] : null;
 async function getMap(env, course) {
-  const rows = (await env.DB.prepare('SELECT hole, tee, gc, gp, by_name, updated FROM course_holes WHERE course = ?').bind(course).all()).results;
-  return json({ holes: rows.map(r => ({ hole: r.hole, tee: JSON.parse(r.tee || 'null'), gc: JSON.parse(r.gc || 'null'), gp: JSON.parse(r.gp || 'null'), by: r.by_name, updated: r.updated })) });
+  const rows = (await env.DB.prepare('SELECT hole, tee, gc, gp, by_name, updated, auto FROM course_holes WHERE course = ?').bind(course).all()).results;
+  return json({ holes: rows.map(r => ({ hole: r.hole, tee: JSON.parse(r.tee || 'null'), gc: JSON.parse(r.gc || 'null'), gp: JSON.parse(r.gp || 'null'), by: r.by_name, updated: r.updated, auto: r.auto ? 1 : 0 })) });
 }
 async function putMap(req, env, course) {
   const b = await body(req);
@@ -151,12 +151,19 @@ async function putMap(req, env, course) {
     let gp = Array.isArray(it.gp) ? it.gp.slice(0, 300).map(pt) : null;
     if (gp && (gp.some(x => !x) || gp.length < 3)) gp = null;
     if (!tee && !gc) continue;
+    if (it.auto) {
+      // auto-matched holes only fill gaps; any hand edit replaces them
+      if (!gc) continue;
+      stmts.push(env.DB.prepare('INSERT OR IGNORE INTO course_holes (course, hole, tee, gc, gp, by_id, by_name, updated, auto) VALUES (?, ?, ?, ?, ?, ?, ?, 1, 1)')
+        .bind(course, hole, tee && JSON.stringify(tee), JSON.stringify(gc), gp && JSON.stringify(gp), me.id, me.name));
+      continue;
+    }
     const up = Math.min(num(it.updated, 0, 9e15) || Date.now(), Date.now() + 60000);
     stmts.push(env.DB.prepare(`INSERT INTO course_holes (course, hole, tee, gc, gp, by_id, by_name, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(course, hole) DO UPDATE SET tee = COALESCE(excluded.tee, course_holes.tee),
         gc = CASE WHEN excluded.gc IS NULL THEN course_holes.gc ELSE excluded.gc END,
         gp = CASE WHEN excluded.gc IS NULL THEN course_holes.gp ELSE excluded.gp END,
-        by_id = excluded.by_id, by_name = excluded.by_name, updated = excluded.updated
+        by_id = excluded.by_id, by_name = excluded.by_name, updated = excluded.updated, auto = 0
       WHERE excluded.updated > course_holes.updated`)
       .bind(course, hole, tee && JSON.stringify(tee), gc && JSON.stringify(gc), gp && JSON.stringify(gp), me.id, me.name, up));
   }

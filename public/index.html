@@ -182,7 +182,7 @@ table.sc{border-collapse:collapse;width:100%;font-size:15px}
 .vx{position:relative}.vx span{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:var(--flag);border:2px solid #141a0e}
 #glance{position:fixed;left:0;right:0;top:0;height:100vh;height:100lvh;z-index:1150;background:#000;box-shadow:0 300px 0 #000;color:#c9c9c9;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;padding:calc(var(--st) + 20px) 16px calc(var(--sb) + 20px);text-align:center}
 #gBody{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px}
-#gDial{position:absolute;right:0;bottom:0;width:190px;height:190px;touch-action:none;opacity:.5;transition:opacity .5s}
+#gDial{position:absolute;right:0;bottom:0;width:190px;height:190px;touch-action:none;opacity:.8;transition:opacity .5s}
 #gDial.act{opacity:1;transition:opacity .1s}
 #gDial svg{width:100%;height:100%;display:block;overflow:visible}
 #glance .gh{font:600 24px/1 "Barlow Condensed",sans-serif;color:#555}
@@ -386,12 +386,14 @@ function autoGreenCapture(){if(!C||editing||preview||!C.greens.length)return;con
 
 /* ---------- shared hole map: everyone's tee and green edits sync to everyone ---------- */
 function touchOV(n){const o=OV[n];if(!o)return;o.updated=Date.now();o.dirty=1;delete o.auto;LS.set('over.'+C.key,OV);clearTimeout(touchOV.t);touchOV.t=setTimeout(pushMap,800)}
-let mapBusy=false;
+let mapBusy=false;const autoSent=new Set();
 async function pushMap(){if(!C||!PROF||!PROF.id||mapBusy)return;const key=C.key;const items=Object.entries(OV).filter(([n,o])=>o&&o.dirty&&!o.auto).map(([n,o])=>({hole:+n,tee:o.tee||null,gc:o.gc||null,gp:o.gp||null,updated:o.updated}));
-  if(!items.length)return;mapBusy=true;try{const d=await api('course/'+encodeURIComponent(key)+'/map',{items});if(C&&C.key===key){items.forEach(it=>{const o=OV[it.hole];if(o&&o.updated===it.updated)delete o.dirty});mergeMap(d.holes,false)}}catch(e){}mapBusy=false}
+  Object.entries(OV).forEach(([n,o])=>{if(o&&o.auto&&o.gc){const k=key+':'+n+':'+o.gc.join(',');if(!autoSent.has(k)){autoSent.add(k);items.push({hole:+n,tee:o.tee||null,gc:o.gc,gp:o.gp||null,auto:1})}}});
+  if(!items.length)return;mapBusy=true;try{const d=await api('course/'+encodeURIComponent(key)+'/map',{items});if(C&&C.key===key){items.forEach(it=>{if(it.auto)return;const o=OV[it.hole];if(o&&o.updated===it.updated)delete o.dirty});mergeMap(d.holes,false)}}catch(e){}mapBusy=false}
 async function pullMap(force){if(!C)return;const key=C.key;try{const r=await fetchT('/api/course/'+encodeURIComponent(key)+'/map',{cache:'no-store'},10000);if(!r.ok)return;const d=await r.json();if(C&&C.key===key)mergeMap(d.holes,force)}catch(e){}pushMap()}
 function mergeMap(list,force){if(!Array.isArray(list)||!C)return;let changed=[],mine=PROF&&PROF.name;
   list.forEach(r=>{if(!r||!r.hole||r.hole>C.holes.length)return;const o=OV[r.hole];
+    if(r.auto){if(!o&&!C.holes[r.hole-1].gc&&r.gc){OV[r.hole]={tee:r.tee||null,gc:r.gc,gp:r.gp||null,auto:1,shared:1};changed.push(r)}return}
     if(o&&!o.auto&&o.dirty&&(o.updated||0)>=r.updated)return;
     if(!force&&o&&!o.auto&&(o.updated||0)>=r.updated)return;
     const nw={tee:r.tee||(o&&o.tee)||null,gc:r.gc||(o&&o.gc)||null,gp:r.gc?r.gp:((o&&o.gp)||null),updated:r.updated,by:r.by};
@@ -399,7 +401,7 @@ function mergeMap(list,force){if(!Array.isArray(list)||!C)return;let changed=[],
     OV[r.hole]=nw;changed.push(r)});
   if(!changed.length)return;LS.set('over.'+C.key,OV);hzCache={};autoMap();
   const cur=changed.some(r=>r.hole===C.holes[hi].n);if(cur&&!editing)drawHole(false);else render();
-  const others=changed.filter(r=>r.by&&r.by!==mine);if(others.length===1)toast('Hole '+others[0].hole+' updated by '+others[0].by);else if(others.length>1)toast(others.length+' holes updated from the shared map')}
+  const others=changed.filter(r=>!r.auto&&r.by&&r.by!==mine);if(others.length===1)toast('Hole '+others[0].hole+' updated by '+others[0].by);else if(others.length>1)toast(others.length+' holes updated from the shared map')}
 setInterval(()=>{if(document.visibilityState==='visible'&&C)pullMap()},60000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C)pullMap()});
 
@@ -558,13 +560,13 @@ const DL={disp:4,target:4,val:4,drag:null,raf:0,set:false,hole:-1};
 const dialEl=$('#gDial');
 function dialSync(){if(DL.drag||!C||!round)return;const h=H(),sc=round.scores[0][hi];const v=sc??h.par;if(DL.hole!==hi){DL.disp=v;DL.hole=hi}DL.val=v;DL.target=v;DL.set=sc!=null;dialAnim()}
 function dialDraw(){const h=H(),par=h.par,cx=190,cy=190,step=18;let t='';
-  t+=`<path d="M ${cx-152} ${cy} A 152 152 0 0 1 ${cx} ${cy-152} L ${cx} ${cy-116} A 116 116 0 0 0 ${cx-116} ${cy} Z" fill="#0c0c0c"/>`;
+  t+=`<path d="M ${cx-152} ${cy} A 152 152 0 0 1 ${cx} ${cy-152} L ${cx} ${cy-116} A 116 116 0 0 0 ${cx-116} ${cy} Z" fill="#151515"/>`;
   for(let s=Math.max(1,Math.floor(DL.disp)-4);s<=Math.ceil(DL.disp)+4;s++){const a=(225+(DL.disp-s)*step)*D2R;if(a<172*D2R||a>278*D2R)continue;
     const on=s===DL.val,x=cx+134*Math.cos(a),y=cy+134*Math.sin(a);const fade=Math.max(0,1-Math.abs(225-a/D2R)/55);
-    t+=`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="${on?24:17}" fill="${on?(DL.set?'#9a9a9a':'#5a5a5a'):'#2e2e2e'}" opacity="${(.35+.65*fade).toFixed(2)}">${s}</text>`;
-    const r1=117,r2=122;t+=`<line x1="${cx+r1*Math.cos(a)}" y1="${cy+r1*Math.sin(a)}" x2="${cx+r2*Math.cos(a)}" y2="${cy+r2*Math.sin(a)}" stroke="#262626" stroke-width="2"/>`}
-  const ia=225*D2R;t+=`<circle cx="${cx+108*Math.cos(ia)}" cy="${cy+108*Math.sin(ia)}" r="3" fill="${DL.drag?'#8a8a8a':'#3a3a3a'}"/>`;
-  const k=String(DL.val-par);t+=`<text x="${cx-62}" y="${cy-30}" text-anchor="middle" font-family="Inter,sans-serif" font-size="11" font-weight="600" fill="${DL.drag?'#6a6a6a':'#2c2c2c'}">${DL.set||DL.drag?(SNAME[k]||(DL.val-par>0?'+':'')+(DL.val-par)):'score'}</text>`;
+    t+=`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="${on?24:17}" fill="${on?(DL.set?'#c4c4c4':'#808080'):'#4c4c4c'}" opacity="${(.35+.65*fade).toFixed(2)}">${s}</text>`;
+    const r1=117,r2=122;t+=`<line x1="${cx+r1*Math.cos(a)}" y1="${cy+r1*Math.sin(a)}" x2="${cx+r2*Math.cos(a)}" y2="${cy+r2*Math.sin(a)}" stroke="#3c3c3c" stroke-width="2"/>`}
+  const ia=225*D2R;t+=`<circle cx="${cx+108*Math.cos(ia)}" cy="${cy+108*Math.sin(ia)}" r="3" fill="${DL.drag?'#b0b0b0':'#5e5e5e'}"/>`;
+  const k=String(DL.val-par);t+=`<text x="${cx-62}" y="${cy-30}" text-anchor="middle" font-family="Inter,sans-serif" font-size="11" font-weight="600" fill="${DL.drag?'#9a9a9a':'#555'}">${DL.set||DL.drag?(SNAME[k]||(DL.val-par>0?'+':'')+(DL.val-par)):'score'}</text>`;
   $('#gdRing').innerHTML=t}
 function dialAnim(){if(DL.raf)return;const tick=()=>{const d=DL.target-DL.disp;DL.disp+=d*(DL.drag?.32:.18);if(Math.abs(d)<.002&&!DL.drag)DL.disp=DL.target;dialDraw();DL.raf=Math.abs(DL.target-DL.disp)>.002||DL.drag?requestAnimationFrame(tick):0};DL.raf=requestAnimationFrame(tick)}
 const dAng=e=>{const r=dialEl.getBoundingClientRect();return Math.atan2(e.clientY-r.bottom,e.clientX-r.right)/D2R};
@@ -841,7 +843,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='10';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='11';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
 window.addEventListener('resize',()=>{map&&map.invalidateSize();render()});
