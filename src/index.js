@@ -234,7 +234,7 @@ async function putOSM(req, env, key) {
 }
 
 // ---- Usage analytics: phones batch small events; the owner reads them in the admin dashboard ----
-const EV_KINDS = new Set(['open', 'signup', 'course', 'round_start', 'round_end', 'glance', 'shot', 'invite', 'join', 'map_edit', 'map_reset', 'feedback', 'tip', 'ghin', 'share', 'north', 'pin', 'radio', 'editor', 'demo', 'demo_exit', 'demo_skip_tour', 'signin', 'pin_set', 'whatsnew', 'community', 'game_set', 'wolf_pick']);
+const EV_KINDS = new Set(['open', 'signup', 'course', 'round_start', 'round_end', 'glance', 'shot', 'invite', 'join', 'map_edit', 'map_reset', 'feedback', 'tip', 'ghin', 'share', 'north', 'pin', 'radio', 'editor', 'demo', 'demo_exit', 'demo_skip_tour', 'signin', 'pin_set', 'whatsnew', 'community', 'game_set', 'wolf_pick', 'scorecard']);
 async function postEvents(req, env) {
   let b = await body(req); if (!b) { try { b = JSON.parse(await req.text()); } catch { } }
   if (!b || !Array.isArray(b.ev)) return json({ error: 'Bad request' }, 400);
@@ -272,6 +272,50 @@ async function adminSummary(req, env) {
     all(`SELECT json_extract(data,'$.v') AS v, count(DISTINCT dev) AS devices FROM events WHERE kind = 'open' AND at > ? GROUP BY v ORDER BY v DESC`, now - 7 * D),
     all(`SELECT r.ref, (SELECT name FROM profiles WHERE substr(id,1,8) = r.ref) AS name, r.golfers FROM (SELECT json_extract(data,'$.ref') AS ref, count(DISTINCT dev) AS golfers FROM events WHERE kind = 'open' AND json_extract(data,'$.ref') IS NOT NULL GROUP BY ref) r ORDER BY r.golfers DESC LIMIT 30`)]);
   return json({ at: now, act, profiles: prof.n, newProfiles: newProf.n, rounds, groups, daily, courses, opens, features, players, recent, platform, feedbackOpen: fbOpen.n, versions, referrers });
+}
+
+// ---- Scorecards for any course: OpenGolfAPI (ODbL), looked up once per course and cached ----
+const OGA = 'https://api.opengolfapi.org';
+async function ogaGet(path) {
+  const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 12000);
+  try { const r = await fetch(OGA + path, { headers: { accept: 'application/json', 'user-agent': 'PinHigh/1.0 (golf GPS; pin-high.workbench-co.workers.dev)' }, signal: ac.signal }); if (!r.ok) return null; return await r.json(); } catch { return null; } finally { clearTimeout(t); }
+}
+const simpler = n => n.replace(/\b(golf|country|club|course|links|resort|g\.?c\.?|c\.?c\.?|& ?)\b/gi, ' ').replace(/[^\w ]/g, ' ').replace(/\s+/g, ' ').trim();
+function normCard(d) {
+  const hs = (d.holes_data || []).slice().sort((a, b) => a.number - b.number); if (hs.length < 9) return null;
+  const par = hs.map(h => +h.par || 4), hcp = hs.map(h => +h.handicap_index || null);
+  const byKey = new Map();
+  for (const t of d.tees || []) { const k = String(t.tee_key || '').split('-')[0]; if (!k) continue; const cur = byKey.get(k); if (!cur || (cur.gender !== 'Male' && t.gender === 'Male')) byKey.set(k, t); }
+  const tees = [];
+  for (const [k, t] of byKey) { const y = hs.map(h => h.yardages && +h.yardages[k]); if (y.some(v => !v)) continue; tees.push({ name: String(t.tee_name || t.tee_color || k).trim(), y, cr: t.course_rating && t.slope ? [+t.course_rating, +t.slope] : null }); }
+  tees.sort((a, b) => b.y.reduce((s, v) => s + v, 0) - a.y.reduce((s, v) => s + v, 0));
+  const out = { src: 'OpenGolfAPI', id: d.id, name: d.name || d.course_name, par, hcp: hcp.every(Boolean) ? hcp : null, tees: {}, cr: {} };
+  for (const t of tees) { let n = t.name.length <= 3 && /^[ivx]+$/i.test(t.name) ? t.name.toUpperCase() : t.name.replace(/\b\w/g, c => c.toUpperCase()); while (out.tees[n]) n += ' '; out.tees[n] = t.y; if (t.cr) out.cr[n] = t.cr; }
+  return out;
+}
+async function scorecard(env, url) {
+  const key = clip(url.searchParams.get('key'), 60), name = clip(url.searchParams.get('name'), 120);
+  const lat = num(url.searchParams.get('lat'), -90, 90), lon = num(url.searchParams.get('lon'), -180, 180);
+  if (!key || !name) return json({ error: 'key and name needed' }, 400);
+  const row = await env.DB.prepare('SELECT data, updated FROM scorecards WHERE key = ?').bind(key).first();
+  if (row && Date.now() - row.updated < (row.data ? 60 : 7) * 864e5) return json({ card: row.data ? JSON.parse(row.data) : null, cached: true });
+  const near = c => lat == null || lon == null ? 0 : meters([lat, lon], [+c.latitude, +c.longitude]);
+  let pick = null;
+  for (const q of [name, simpler(name)]) {
+    if (!q || pick) continue;
+    const j = await ogaGet('/v1/courses/search?q=' + encodeURIComponent(q));
+    const cs = ((j && j.courses) || []).filter(c => c.latitude != null).map(c => ({ c, d: near(c) })).filter(x => lat == null || x.d < 5000).sort((a, b) => a.d - b.d);
+    if (cs.length) pick = cs[0].c;
+  }
+  if (!pick && lat != null) {
+    const j = await ogaGet(`/api/v1/courses/search?lat=${lat}&lng=${lon}&radius_mi=2`);
+    const cs = ((j && j.courses) || []).filter(c => c.latitude != null).map(c => ({ c, d: near(c) })).filter(x => x.d < 2500).sort((a, b) => a.d - b.d);
+    if (cs.length) pick = cs[0].c;
+  }
+  let card = null;
+  if (pick) { const d = await ogaGet('/api/v1/courses/' + encodeURIComponent(pick.id)); if (d) card = normCard(d.course || d); }
+  await env.DB.prepare('INSERT INTO scorecards (key, data, updated) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data, updated = excluded.updated').bind(key, card ? JSON.stringify(card) : null, Date.now()).run();
+  return json({ card });
 }
 
 // ---- Community: Charlotte-wide numbers only, no names, nothing to moderate ----
@@ -434,6 +478,7 @@ export default {
         if (p === '/api/profile/backup' && m === 'POST') return await saveBackup(req, env);
         if (p === '/api/signin' && m === 'POST') return await signIn(req, env);
         if (p === '/api/community' && m === 'GET') return await community(env, url);
+        if (p === '/api/scorecard' && m === 'GET') return await scorecard(env, url);
         if (p === '/api/admin' && m === 'POST') return await adminSummary(req, env);
         if (p === '/api/feedback' && m === 'POST') return await postFeedback(req, env);
         if (p === '/api/feedback/list' && m === 'POST') return await listFeedback(req, env);

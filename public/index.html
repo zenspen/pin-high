@@ -327,7 +327,7 @@ textarea{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rgba(2
   <h3 style="margin:22px 0 8px;font-size:13px;color:var(--mute)">Anywhere else</h3><button class="course" id="nearBtn"><b>Courses near me</b><small>Any course on the map, anywhere</small></button>
   <form class="sform" id="searchF"><input id="searchQ" placeholder="Search any course, anywhere" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button>Go</button></form>
   <div id="results"></div>
-  <p class="fine">Course maps © OpenStreetMap contributors (ODbL). Imagery © Esri, Maxar, Earthstar Geographics. Elevation: USGS 3DEP, Open-Meteo. Weather: Open-Meteo.</p>
+  <p class="fine">Course maps © OpenStreetMap contributors (ODbL). Scorecards via OpenGolfAPI (ODbL). Imagery © Esri, Maxar, Earthstar Geographics. Elevation: USGS 3DEP, Open-Meteo. Weather: Open-Meteo.</p>
 </div>
 <div id="modal" class="modal" hidden></div>
 <div id="dl" hidden><div class="dlc"><div class="dlt" id="dlName"></div><div class="dls" id="dlStage">Finding the course…</div>
@@ -459,7 +459,18 @@ async function fetchCourseOSM(meta,pr=()=>{}){
   const j=await overpass(`[out:json][timeout:45];(way["golf"](${b});relation["golf"](${b});node["golf"="tee"](${b});way["natural"="water"](${b});relation["natural"="water"](${b}););out geom;`,n=>pr('Downloading greens and bunkers · '+(n/1048576).toFixed(n<1048576?2:1)+' MB',24+66*(1-Math.exp(-n/450000))));
   pr('Building your holes…',95);const els=j.elements||[];if(els.length&&PROF&&PROF.id)api('course/'+encodeURIComponent(meta.key)+'/osm',{elements:els,bb,name}).catch(()=>{});
   return buildCourse(els,{...meta,name,bb})}
-function setCourse(c,silent){C=c;OV=LS.get('over.'+c.key,{});hzCache={};LS.set('last',c.key);const am=autoMap();
+/* scorecards for courses outside the built-in library: par, hole handicaps, tee yardages, rating and slope */
+async function loadScorecard(c){if(!c||PRESETS.some(p=>p.key===c.key)||c.scTried&&Date.now()-c.scTried<7*864e5)return;c.scTried=Date.now();
+  try{const ct=c.center||[];const r=await fetchT(`/api/scorecard?key=${encodeURIComponent(c.key)}&name=${encodeURIComponent(c.name)}${ct.length?`&lat=${ct[0]}&lon=${ct[1]}`:''}`,{},20000);const j=await r.json();
+    const k=j&&j.card;if(C!==c){LS.set('course.'+c.key,c);return}if(!k||!k.par||!k.par.length){LS.set('course.'+c.key,c);return}applyCard(c,k)}catch(e){}}
+function applyCard(c,k){const n=k.par.length;if(n>c.holes.length+9&&c.osmHoles)return;
+  for(let i=0;i<n;i++){if(!c.holes[i])c.holes[i]={n:i+1,par:4,hcp:null,line:null,tee:null,gc:null,gp:null};c.holes[i].par=k.par[i];if(k.hcp)c.holes[i].hcp=k.hcp[i]}
+  if(c.holes.length>n&&!c.osmHoles)c.holes.length=n;
+  const ts=Object.keys(k.tees||{});if(ts.length){c.tees=k.tees;c.cr=k.cr||{}}c.sc={src:k.src,at:Date.now()};LS.set('course.'+c.key,c);track('scorecard',{c:c.key,tees:ts.length});
+  if(round&&round.course===c.key){round.pars=c.holes.map(h=>h.par);const nn=c.holes.length;round.scores=round.scores.map(a=>{const b=a.slice(0,nn);while(b.length<nn)b.push(null);return b});['putts','fir'].forEach(f=>{const b=(round[f]||[]).slice(0,nn);while(b.length<nn)b.push(null);round[f]=b});saveRound()}
+  if(C===c){setCourse(c,true);drawHole(true);render();if(tab==='card')renderCard()}
+  toast(`Scorecard loaded: par ${k.par.reduce((a,b)=>a+b,0)}${ts.length?' · '+ts.length+' tee'+(ts.length>1?'s':''):''}`,null,null,4000)}
+function setCourse(c,silent){C=c;if(!c.sc)setTimeout(()=>loadScorecard(c),400);OV=LS.get('over.'+c.key,{});hzCache={};LS.set('last',c.key);const am=autoMap();
   teeC={};if(c.tees){const tb=S.teeBy||(S.teeBy={});let t=tb[c.key];if(!t||!c.tees[t]){const ks=Object.keys(c.tees),hc=PROF&&PROF.hcp;t=c.tees[S.tee]&&!S.teeBy[c.key]&&c.key==='hlj'?S.tee:(ks[Math.min(ks.length-1,hc==null?1:hc<6?0:hc<16?1:2)]||ks[0]);tb[c.key]=t}S.tee=t;saveS()}
   round=LS.get('round',null);if(round&&(round.course!==c.key||roundStale(round))){const had=archiveRound(round);round=null;if(had&&!silent){toast('Your last round was saved to Past rounds.',null,null,4500);setTimeout(choosePlay,50)}}
   if(!round||round.course!==c.key)newRound(true);else{round.pids=round.pids||round.players.map((_,j)=>j?'l'+j:'me');round.pending=round.pending||[];round.hcps=round.hcps||[]}
@@ -1161,7 +1172,7 @@ function openRadio(){modal(`<div class="mhead"><b>Radio Paradise</b><button data
   m.addEventListener('click',e=>{const b=e.target.closest('[data-ch]');if(!b)return;if(b.dataset.ch==='stop'){radioStop();return}const ch=RP[+b.dataset.ch];if(radio.ch&&radio.ch.id===ch.id){if(radio.a.paused)radio.a.play().catch(()=>{});else radio.a.pause();radioUI()}else radioPlay(ch)})})}
 
 /* ---------- stats over time + handicap estimate (WHS-style, from rounds finished on this phone) ---------- */
-function courseInfo(key){const pr=PRESETS.find(p=>p.key===key);const c=LS.get('course.'+key,null);return {pr,hcp:pr?pr.hcp:(c?c.holes.map(h=>h.hcp):[]),tees:pr?pr.tees:(c&&c.tees)||null,cr:pr&&pr.cr||{}}}
+function courseInfo(key){const pr=PRESETS.find(p=>p.key===key);const c=LS.get('course.'+key,null);return {pr,hcp:pr?pr.hcp:(c?c.holes.map(h=>h.hcp):[]),tees:pr?pr.tees:(c&&c.tees)||null,cr:(pr&&pr.cr)||(c&&c.cr)||{}}}
 function ratingFor(r){const ci=courseInfo(r.course),n=r.pars.length;if(n!==18)return null;let cr=ci.cr&&ci.cr[r.tee];
   if(!cr&&ci.tees&&ci.tees[r.tee]){const y=ci.tees[r.tee].reduce((a,b)=>a+b,0),par=r.pars.reduce((a,b)=>a+b,0);cr=[Math.round((par-1+(y-6500)/220)*10)/10,125]}
   return cr?{cr:cr[0],slope:cr[1],hcp:ci.hcp}:null}
@@ -1240,6 +1251,7 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 /* ---------- what's new ---------- */
 const CHANGES=[
+ {v:'38',d:'Dec 6, 2026',t:'Scorecards for any course',i:['Load a course outside Charlotte and its scorecard fills in automatically: par, hole handicaps, every tee set\'s yardages, plus course rating and slope','That means tee-set mapping, net games and the handicap estimate now work on thousands of US courses']},
  {v:'37',d:'Dec 6, 2026',t:'Course search as you type',i:['Course suggestions appear as you type, for any course in the world, with the nearest ones first','Shows the town, state and how far away each course is']},
  {v:'36',d:'Dec 6, 2026',t:'Game modes',i:['Pick a game on the Scorecard: stroke play, Stableford, skins, match play, Nassau, best ball, scramble or wolf','Gross or net. Net uses everyone\'s handicap and the hole handicaps, and head-to-head games play off the low man','Wolf: the wolf rotates every hole and picks a partner (or goes lone or blind) right from the Play screen','Scramble: enter one score per team and teammates fill in automatically. Scramble rounds don\'t count toward your handicap','Optional stakes: Pin High does the math and shows who owes who','Group rounds share the game, so everyone sees the same standings live']},
  {v:'34',d:'Dec 6, 2026',t:'Easier to switch courses',i:['Tap the hole number on Play to jump holes or switch courses','Opening the app away from the course takes you to the course list instead of an old preview','Tap the Preview or GPS chip to see what mode you\'re in','The demo hole is always one tap away on the course list','The tab bar stays on the course list, so Bag, Stats and Setup are always reachable','The course list shows Continue your round only when you\'re actually mid-round']},
@@ -1445,7 +1457,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='37';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='38';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
