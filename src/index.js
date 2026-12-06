@@ -152,7 +152,8 @@ async function putCourse(req, env, key) {
   return json({ ok: true });
 }
 // ---- Course outlines from OpenStreetMap, fetched once by the server and cached for everyone ----
-const OVERPASS = ['https://overpass-api.de/api/interpreter', 'https://overpass.kumi.systems/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
+// overpass-api.de refuses Cloudflare Workers (521) and private.coffee answers with an HTML page, so kumi goes first from the server
+const OVERPASS = ['https://overpass.kumi.systems/api/interpreter', 'https://overpass-api.de/api/interpreter', 'https://overpass.private.coffee/api/interpreter'];
 async function overpass(q) {
   let last;
   for (const u of OVERPASS) {
@@ -288,7 +289,7 @@ async function putMap(req, env, course) {
 }
 
 export default {
-  async fetch(req, env) {
+  async fetch(req, env, ctx) {
     const url = new URL(req.url), p = url.pathname, m = req.method;
     if (p.startsWith('/api/')) {
       try {
@@ -310,6 +311,7 @@ export default {
         }
         if (p === '/api/feedback' && m === 'POST') return await postFeedback(req, env);
         if (p === '/api/feedback/list' && m === 'POST') return await listFeedback(req, env);
+        if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/osm$/)) && m === 'GET' && url.searchParams.get('warm') === '1') { const k = x[1]; ctx.waitUntil(courseOSM(env, k, url).catch(() => { })); return json({ warming: k }); }
         if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/osm$/)) && m === 'GET') { try { return await courseOSM(env, x[1], url); } catch (e) { return json({ elements: [], error: 'Course download failed', detail: String((e && e.message) || e).slice(0, 300) }); } }
         if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/osm$/)) && m === 'POST') return await putOSM(req, env, x[1]);
         if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/data$/))) {
