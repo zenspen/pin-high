@@ -15,7 +15,7 @@ async function member(env, code, id) {
   return await env.DB.prepare('SELECT 1 FROM round_players WHERE code = ? AND player = ?').bind(code, id).first();
 }
 async function roundData(env, code) {
-  const round = await env.DB.prepare('SELECT code, course, course_name, course_meta, tee, pars, host, created, status FROM rounds WHERE code = ?').bind(code).first();
+  const round = await env.DB.prepare('SELECT code, course, course_name, course_meta, tee, pars, host, created, status, game FROM rounds WHERE code = ?').bind(code).first();
   if (!round) return null;
   const players = (await env.DB.prepare('SELECT player, name, hcp, guest, joined FROM round_players WHERE code = ? ORDER BY joined').bind(code).all()).results;
   const scores = (await env.DB.prepare('SELECT player, hole, strokes, putts, fir, updated FROM scores WHERE code = ?').bind(code).all()).results;
@@ -94,6 +94,17 @@ async function postScores(req, env, code) {
   return json(await roundData(env, code));
 }
 
+async function setGame(req, env, code) {
+  const b = await body(req); const me = await auth(env, b);
+  if (!me || !await member(env, code, me.id)) return json({ error: 'Not in this round' }, 403);
+  const g = b.game ? JSON.stringify(b.game) : null; if (g && g.length > 20000) return json({ error: 'Too big' }, 413);
+  const up = Number(b.game && b.game.updated) || Date.now();
+  // last write wins, by the time the change was made on the phone
+  const cur = await env.DB.prepare('SELECT game FROM rounds WHERE code = ?').bind(code).first();
+  let curUp = 0; try { curUp = cur && cur.game ? Number(JSON.parse(cur.game).updated) || 0 : 0; } catch { }
+  if (up >= curUp) await env.DB.prepare('UPDATE rounds SET game = ? WHERE code = ?').bind(g, code).run();
+  return json(await roundData(env, code));
+}
 async function finish(req, env, code) {
   const b = await body(req);
   const me = await auth(env, b);
@@ -223,7 +234,7 @@ async function putOSM(req, env, key) {
 }
 
 // ---- Usage analytics: phones batch small events; the owner reads them in the admin dashboard ----
-const EV_KINDS = new Set(['open', 'signup', 'course', 'round_start', 'round_end', 'glance', 'shot', 'invite', 'join', 'map_edit', 'map_reset', 'feedback', 'tip', 'ghin', 'share', 'north', 'pin', 'radio', 'editor', 'demo', 'demo_exit', 'demo_skip_tour', 'signin', 'pin_set', 'whatsnew', 'community']);
+const EV_KINDS = new Set(['open', 'signup', 'course', 'round_start', 'round_end', 'glance', 'shot', 'invite', 'join', 'map_edit', 'map_reset', 'feedback', 'tip', 'ghin', 'share', 'north', 'pin', 'radio', 'editor', 'demo', 'demo_exit', 'demo_skip_tour', 'signin', 'pin_set', 'whatsnew', 'community', 'game_set', 'wolf_pick']);
 async function postEvents(req, env) {
   let b = await body(req); if (!b) { try { b = JSON.parse(await req.text()); } catch { } }
   if (!b || !Array.isArray(b.ev)) return json({ error: 'Bad request' }, 400);
@@ -437,8 +448,9 @@ export default {
           if (m === 'GET') return await getMap(env, x[1]);
           if (m === 'POST') return await putMap(req, env, x[1]);
         }
-        if ((x = p.match(/^\/api\/round\/([A-Z0-9]{4,6})(\/(join|scores|finish))?$/))) {
+        if ((x = p.match(/^\/api\/round\/([A-Z0-9]{4,6})(\/(join|scores|finish|game))?$/))) {
           const code = x[1], act = x[3];
+          if (act === 'game' && m === 'POST') return await setGame(req, env, code);
           if (!act && m === 'GET') { const d = await roundData(env, code); return d ? json(d) : json({ error: 'No round with that code' }, 404); }
           if (act === 'join' && m === 'POST') return await join(req, env, code);
           if (act === 'scores' && m === 'POST') return await postScores(req, env, code);
