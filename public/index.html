@@ -82,6 +82,7 @@ input,select{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rg
 .acts{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
 .btn{height:46px;border-radius:14px;background:var(--glass2);border:1px solid var(--line);font-weight:700;display:flex;align-items:center;justify-content:center;gap:8px;font-size:15px}
 .btn:active{transform:scale(.97)}
+a.btn,a.chip{text-decoration:none;color:inherit}
 .btn.primary{background:var(--flag);color:#141a0e;border-color:var(--flag)}
 .btn.red{background:rgba(255,93,80,.16);color:#ffb2ab;border-color:rgba(255,93,80,.35)}
 .empty{text-align:center;padding:10px 6px;color:var(--mute)}
@@ -368,7 +369,8 @@ async function fetchCourseOSM(meta){
   return buildCourse(els,{...meta,name,bb})}
 function setCourse(c,silent){C=c;OV=LS.get('over.'+c.key,{});hzCache={};LS.set('last',c.key);const am=autoMap();
   teeC={};if(c.tees){const tb=S.teeBy||(S.teeBy={});let t=tb[c.key];if(!t||!c.tees[t]){const ks=Object.keys(c.tees),hc=PROF&&PROF.hcp;t=c.tees[S.tee]&&!S.teeBy[c.key]&&c.key==='hlj'?S.tee:(ks[Math.min(ks.length-1,hc==null?1:hc<6?0:hc<16?1:2)]||ks[0]);tb[c.key]=t}S.tee=t;saveS()}
-  round=LS.get('round',null);if(!round||round.course!==c.key)newRound(true);else{round.pids=round.pids||round.players.map((_,j)=>j?'l'+j:'me');round.pending=round.pending||[];round.hcps=round.hcps||[]}
+  round=LS.get('round',null);if(round&&(round.course!==c.key||roundStale(round))){const had=archiveRound(round);round=null;if(had&&!silent)toast('Your last round was saved to Past rounds.',null,null,4500)}
+  if(!round||round.course!==c.key)newRound(true);else{round.pids=round.pids||round.players.map((_,j)=>j?'l'+j:'me');round.pending=round.pending||[];round.hcps=round.hcps||[]}
   $('#picker').hidden=true;
   if(!silent){hi=Math.min(round.hole||0,c.holes.length-1);drawHole(true)}else{drawHole(false)}
   prefetchElev();loadWx();
@@ -704,8 +706,8 @@ function pickClub(idx){const s0=shotLog[idx];if(!s0)return;
       closeModal();render();if(tab==='bag')renderBag()}})}
 
 /* ---------- scoring ---------- */
-function newRound(silent){const n=C?C.holes.length:18;if(round&&round.code)api('round/'+round.code+'/finish',{}).catch(()=>{});const pl=S.players.slice();if(PROF&&PROF.name)pl[0]=PROF.name;round={course:C?C.key:null,start:Date.now(),hole:0,players:pl,scores:pl.map(()=>Array(n).fill(null)),putts:Array(n).fill(null),fir:Array(n).fill(null),pins:{},chain:{},code:null,pids:pl.map((_,j)=>j?'l'+j:'me'),hcps:pl.map((_,j)=>j?null:(PROF?PROF.hcp:null)),pending:[]};saveRound();if(!silent)toast('New round started')}
-const saveRound=()=>LS.set('round',round);
+function newRound(silent){const n=C?C.holes.length:18;const pl=S.players.slice();if(PROF&&PROF.name)pl[0]=PROF.name;round={course:C?C.key:null,courseName:C?C.name:'',pars:C?C.holes.map(h=>h.par):[],tee:S.tee,start:Date.now(),hole:0,players:pl,scores:pl.map(()=>Array(n).fill(null)),putts:Array(n).fill(null),fir:Array(n).fill(null),pins:{},chain:{},code:null,pids:pl.map((_,j)=>j?'l'+j:'me'),hcps:pl.map((_,j)=>j?null:(PROF?PROF.hcp:null)),pending:[]};saveRound();if(!silent)toast('New round started')}
+const saveRound=()=>{if(round)round.last=Date.now();LS.set('round',round)};
 function openScore(i){const h=H(i);const ps=round.players;
   const row=(lab,sub,v,key,base)=>`<div class="pr"><div class="nm">${esc(lab)}${sub?'<small>'+esc(sub)+'</small>':''}</div><div class="step"><button data-k="${key}" data-d="-1" data-b="${base}">−</button><span class="v ${v==null?'null':''}" data-k="${key}" data-set="${base}">${v==null?'–':v}</span><button data-k="${key}" data-d="1" data-b="${base}">+</button></div></div>`;
   const body=()=>round.players.map((p,j)=>row(p,round.hcps&&round.hcps[j]!=null?'hcp '+round.hcps[j]:'',round.scores[j][i],'s'+j,h.par)).join('')+row('Putts','yours',round.putts[i],'pt',2)+(h.par>3?`<div class="pr"><div class="nm">Fairway</div><div class="fir">${['L','Hit','R'].map(x=>`<button data-f="${x}" class="${round.fir[i]===x?'on':''}">${x}</button>`).join('')}</div></div>`:'');
@@ -736,13 +738,15 @@ function renderCard(){const p=$('#pCard');if(!C){p.innerHTML='<h2>Scorecard</h2>
      <div class="row"><input id="guestN" placeholder="Add someone without a phone"><button class="chip" id="guestB">Add</button></div>
      ${round.code?'':'<div class="row"><input id="joinC" placeholder="Join with a code" autocapitalize="characters"><button class="chip" id="joinB">Join</button></div>'}</div>
    <h3>Card · tap a hole to edit</h3><div class="scroll"><table class="sc"><thead><tr><th>Hole</th><th>Par</th>${C.tees?'<th>Yds</th>':''}${ps.map((x,j)=>`<th>${esc(x)}${round.hcps&&round.hcps[j]!=null?'<br><span style="font-weight:500">'+esc(round.hcps[j])+'</span>':''}</th>`).join('')}<th>Putts</th></tr></thead><tbody>${rows}</tbody></table></div>
-   <div class="acts" style="margin-top:16px"><button class="btn" id="shareCard">Share card</button><button class="btn red" id="newR">New round</button></div>`;
+   <div class="acts" style="margin-top:16px"><button class="btn" id="shareCard">Share card</button><button class="btn primary" id="endR">End round</button></div>
+   ${pastHtml()}`;
   p.querySelectorAll('tr[data-i]').forEach(r=>r.onclick=()=>openScore(+r.dataset.i));
   $('#shareCard').onclick=shareCard;
   $('#invite').onclick=inviteFriends;
   $('#guestB').onclick=()=>addGuest($('#guestN').value.trim());
   const jb=$('#joinB');if(jb)jb.onclick=()=>{const v=$('#joinC').value.trim();if(v)joinRound(v)};
-  $('#newR').onclick=e=>{const b=e.currentTarget;if(b.dataset.c){newRound();renderCard();render()}else{b.dataset.c=1;b.textContent='Tap again to clear';setTimeout(()=>{b.dataset.c='';b.textContent='New round'},3000)}}}
+  $('#endR').onclick=()=>endRound();
+  p.querySelectorAll('[data-past]').forEach(r=>r.onclick=()=>showSummary(LS.get('history',[]).find(x=>x.id===r.dataset.past),true));}
 async function shareCard(){const n=C.holes.length;const lines=[C.name+' · '+new Date(round.start).toLocaleDateString()];round.players.forEach((nm,j)=>{const s=round.scores[j];const t=s.reduce((a,v)=>a+(v||0),0);const pl=s.map((v,i)=>v!=null?C.holes[i].par:0).reduce((a,b)=>a+b,0);lines.push(`${nm}: ${t||'-'} (${t-pl===0?'E':(t-pl>0?'+':'')+(t-pl)}) · ${s.map(v=>v??'-').join(' ')}`)});
   const sk=skins();if(sk)lines.push('Skins: '+round.players.map((nm,j)=>nm+' '+sk.won[j]).join(', '));const txt=lines.join('\n');
   try{if(navigator.share){await navigator.share({text:txt});return}await navigator.clipboard.writeText(txt);toast('Scorecard copied')}catch(e){}}
@@ -818,6 +822,42 @@ async function joinRound(code){code=String(code).toUpperCase().replace(/[^A-Z0-9
     if(!(round&&round.code===code)){newRound(true);round.code=code}applyServer(d);showTab('card');toast('You\'re in round '+code)}
   catch(e){toast(e.message||'Couldn\'t join')}loading(false)}
 
+/* ---------- round history, end of round, GHIN, support ---------- */
+const SUPPORT={venmo:'',label:'Buy me a beer'}; // set venmo to your @handle (no @) to turn on the tip jar
+function roundHas(r){return r&&r.scores&&r.scores[0]&&r.scores[0].some(v=>v!=null)}
+function roundStale(r){if(!r)return false;const age=Date.now()-(r.last||r.start||0);const day=new Date(r.start).toDateString()!==new Date().toDateString();return age>10*3600e3||(day&&age>3*3600e3)}
+function archiveRound(r){if(!roundHas(r))return false;const c=LS.get('course.'+r.course,null);const h=LS.get('history',[]);
+  const rec={id:'r'+(r.start||Date.now()),course:r.course,courseName:r.courseName||(c&&c.name)||'Golf round',pars:(r.pars&&r.pars.length?r.pars:(c?c.holes.map(x=>x.par):[])),tee:r.tee||'',start:r.start,end:r.last||Date.now(),
+    players:r.players,hcps:r.hcps||[],scores:r.scores,putts:r.putts,fir:r.fir,code:r.code||null,posted:false};
+  const i=h.findIndex(x=>x.id===rec.id);if(i>=0)h[i]=rec;else h.unshift(rec);LS.set('history',h.slice(0,60));return true}
+function endRound(){if(!roundHas(round)){modal(`<div class="mhead"><b>End round?</b><button data-x>Cancel</button></div><p class="sub">You haven't entered any scores, so there's nothing to save. Start fresh?</p><div class="acts"><button class="btn" data-x>Keep playing</button><button class="btn primary" id="frR">Start fresh</button></div>`,m=>{m.querySelector('#frR').onclick=()=>{closeModal();newRound(true);renderCard();render();toast('Fresh round started')}});return}
+  const id='r'+round.start;archiveRound(round);newRound(true);hi=0;round.hole=0;saveRound();drawHole(true);renderCard();render();
+  showSummary(LS.get('history',[]).find(x=>x.id===id),false)}
+function recStats(r){const n=r.pars.length,s=r.scores[0]||[],pl=s.map((v,i)=>v!=null?i:-1).filter(i=>i>=0);const tot=pl.reduce((a,i)=>a+s[i],0),par=pl.reduce((a,i)=>a+(r.pars[i]||4),0);
+  const putts=pl.reduce((a,i)=>a+(r.putts&&r.putts[i]||0),0),pc=pl.filter(i=>r.putts&&r.putts[i]!=null).length;const fw=pl.filter(i=>(r.pars[i]||4)>3&&r.fir&&r.fir[i]),fh=fw.filter(i=>r.fir[i]==='Hit').length;
+  const gir=pl.filter(i=>r.putts&&r.putts[i]!=null&&s[i]-r.putts[i]<=(r.pars[i]||4)-2).length;const birdies=pl.filter(i=>s[i]<(r.pars[i]||4)).length,pars=pl.filter(i=>s[i]===(r.pars[i]||4)).length;
+  return {n,holes:pl.length,tot,par,tp:tot-par,putts,pc,fw:fw.length,fh,gir,birdies,pars}}
+const tpTxt=d=>d===0?'Even':(d>0?'+':'')+d;
+function ghinText(r){const s=r.scores[0]||[],n=r.pars.length,seg=(a,b)=>s.slice(a,b).map(v=>v??'-').join(' ');const sum=(a,b)=>s.slice(a,b).reduce((x,v)=>x+(v||0),0);const st=recStats(r);
+  return `${r.courseName}${r.tee?' · '+r.tee+' tees':''} · ${new Date(r.start).toLocaleDateString()}\n`+(n>9?(s.slice(0,9).some(v=>v!=null)?`Out: ${seg(0,9)} = ${sum(0,9)}\n`:'')+(s.slice(9,n).some(v=>v!=null)?`In: ${seg(9,n)} = ${sum(9,n)}\n`:''):`Holes: ${seg(0,n)}\n`)+`Total: ${st.tot} (${tpTxt(st.tp)}) over ${st.holes} holes`+(st.pc?` · ${st.putts} putts`:'')}
+function showSummary(r,fromHistory){if(!r)return;const st=recStats(r),skinsTxt=(()=>{if(r.players.length<2)return '';const won=r.players.map(()=>0);let carry=0;for(let i=0;i<r.pars.length;i++){const sc=r.scores.map(a=>a[i]);if(sc.some(v=>v==null))break;carry++;const mn=Math.min(...sc),w=sc.map((v,j)=>v===mn?j:-1).filter(j=>j>=0);if(w.length===1){won[w[0]]+=carry;carry=0}}return r.players.map((nm,j)=>esc(nm)+' '+won[j]).join(' · ')})();
+  const sup=SUPPORT.venmo&&!fromHistory?`<div class="box" style="margin-top:14px;padding:12px 14px"><div class="row" style="border:0;padding:0"><div class="grow"><b>Enjoying Pin High?</b><small>It's free with no ads. Tips keep it running and help me build more.</small></div><a class="chip" href="https://venmo.com/u/${encodeURIComponent(SUPPORT.venmo)}" target="_blank" rel="noopener">${esc(SUPPORT.label)}</a></div></div>`:'';
+  modal(`<div class="mhead"><b>${fromHistory?'Past round':'Round saved'}</b><button data-x>Done</button></div>
+   <p class="sub">${esc(r.courseName)}${r.tee?' · '+esc(r.tee)+' tees':''} · ${new Date(r.start).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</p>
+   <div class="stats"><div class="stat"><b>${st.tot||'–'}</b><span>${st.holes?tpTxt(st.tp)+' · '+st.holes+' holes':'Score'}</span></div><div class="stat"><b>${st.pc?st.putts:'–'}</b><span>Putts</span></div><div class="stat"><b>${st.fw?st.fh+'/'+st.fw:'–'}</b><span>Fairways</span></div><div class="stat"><b>${st.pc?st.gir+'/'+st.pc:'–'}</b><span>Greens</span></div><div class="stat"><b>${st.birdies}</b><span>Birdies or better</span></div><div class="stat"><b>${st.pars}</b><span>Pars</span></div></div>
+   ${skinsTxt?`<p class="sub" style="margin-top:8px">Skins: ${skinsTxt}</p>`:''}
+   <h3>Post to GHIN</h3><p class="sub">GHIN doesn't let outside apps post scores, so this copies your hole-by-hole card and opens GHIN, where you post it as usual.${r.posted?' <b>Marked as posted.</b>':''}</p>
+   <pre style="background:rgba(255,255,255,.06);border-radius:12px;padding:12px;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;margin:0 0 10px">${esc(ghinText(r))}</pre>
+   <div class="acts"><button class="btn" id="smShare">Share</button><a class="btn primary" id="smGhin" href="https://www.ghin.com/login" target="_blank" rel="noopener">Copy &amp; open GHIN</a></div>
+   ${fromHistory?`<div class="acts"><button class="btn" id="smPosted">${r.posted?'Mark not posted':'Mark as posted'}</button><button class="btn red" id="smDel">Delete</button></div>`:''}${sup}`,m=>{
+    const txt=ghinText(r);
+    m.querySelector('#smGhin').addEventListener('click',()=>{try{navigator.clipboard.writeText(txt)}catch(e){}setPosted(r.id,true)});
+    m.querySelector('#smShare').onclick=async()=>{try{if(navigator.share)await navigator.share({text:txt+'\n\nTracked with Pin High · '+location.origin});else{await navigator.clipboard.writeText(txt);toast('Copied')}}catch(e){}};
+    const pb=m.querySelector('#smPosted');if(pb)pb.onclick=()=>{setPosted(r.id,!r.posted);closeModal()};
+    const db=m.querySelector('#smDel');if(db)db.onclick=e=>{const b=e.currentTarget;if(b.dataset.c){LS.set('history',LS.get('history',[]).filter(x=>x.id!==r.id));closeModal()}else{b.dataset.c=1;b.textContent='Tap again to delete'}}})}
+function setPosted(id,v){const h=LS.get('history',[]);const x=h.find(y=>y.id===id);if(x){x.posted=v;LS.set('history',h)}}
+function pastHtml(){const h=LS.get('history',[]);if(!h.length)return '';return `<h3>Past rounds</h3><div class="box">${h.slice(0,12).map(r=>{const st=recStats(r);return `<div class="row" data-past="${esc(r.id)}"><div class="grow">${esc(r.courseName)}<small>${new Date(r.start).toLocaleDateString(undefined,{month:'short',day:'numeric'})} · ${st.holes} holes${r.posted?' · posted':''}</small></div><b class="num" style="font-size:22px">${st.tot}</b><span class="mutetxt" style="width:3.2em;text-align:right">${tpTxt(st.tp)}</span></div>`}).join('')}</div>`}
+
 /* ---------- feedback ---------- */
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 function openFeedback(kind){modal(`<div class="mhead"><b>${kind==='bug'?'Report a bug':'Suggest a feature'}</b><button data-x>Cancel</button></div><p class="sub">${kind==='bug'?'What happened, and what did you expect? Mention the course and hole if it matters.':'What would make Pin High better for you and your group?'}</p><textarea id="fbT" maxlength="4000"></textarea><div class="acts" style="grid-template-columns:1fr;margin-top:12px"><button class="btn primary" id="fbS">Send</button></div>`,m=>{
@@ -872,6 +912,7 @@ function renderSet(){const p=$('#pSet');const tg=(k,lab,sub)=>`<div class="row">
    <div class="row"><div class="grow">Your baseline temp<small>Temp your carry numbers were measured in</small></div><input type="number" inputmode="numeric" id="baseT" value="${S.baseTemp}" style="width:80px;text-align:right"></div>
    <div class="row"><div class="grow">Elevation strength<small>100% is the standard rule</small></div><input type="number" inputmode="numeric" id="elevP" value="${S.elevPct}" style="width:80px;text-align:right"></div></div>
    <h3>Display</h3><div class="box"><div class="row"><span class="grow">Units</span><div class="seg"><button data-u="yd" class="${S.units==='yd'?'on':''}">Yards</button><button data-u="m" class="${S.units==='m'?'on':''}">Meters</button></div></div>${tg('arcs','Distance arcs','100/150/200/250 rings from you')}${tg('wake','Keep screen on','Stops the phone sleeping mid-round')}</div>
+   ${SUPPORT.venmo?`<h3>Support Pin High</h3><div class="box"><div class="row"><div class="grow">Pin High is free with no ads<small>If it helps your game, a tip keeps it running</small></div><a class="chip" href="https://venmo.com/u/${encodeURIComponent(SUPPORT.venmo)}" target="_blank" rel="noopener">${esc(SUPPORT.label)}</a></div></div>`:''}
    <h3>Help &amp; feedback</h3><div class="box"><div class="row"><span class="grow">How Pin High works</span><button class="chip" id="hIntro">Show</button></div><div class="row"><div class="grow">Report a bug<small>Something wrong or broken</small></div><button class="chip" id="hBug">Report</button></div><div class="row"><div class="grow">Suggest a feature<small>What would make it better</small></div><button class="chip" id="hIdea">Suggest</button></div>${PROF&&PROF.id===ADMIN_ID?'<div class="row"><span class="grow"><b>Feedback inbox</b></span><button class="chip" id="hInbox">Open</button></div>':''}</div>
    <h3>Hole mapping</h3><div class="box"><div class="row"><div class="grow">Mapping code<small>Hole edits already sync to everyone automatically. This copies them as a code too.</small></div><button class="chip" id="expM">Copy</button></div><div class="row"><input id="impM" placeholder="Paste a mapping code"><button class="chip" id="impB">Import</button></div>${Object.keys(OV).length?'<div class="row"><span class="grow">Reset to the shared map</span><button class="chip" id="clrM">Clear</button></div>':''}</div>
    <p class="fine">Course maps © OpenStreetMap contributors (ODbL) · Imagery © Esri, Maxar, Earthstar Geographics · Elevation USGS 3DEP and Open-Meteo · Weather Open-Meteo. Plays-like numbers are estimates.</p>`;
@@ -942,8 +983,9 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='16';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
+const VER='17';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500)}
+  if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
 window.addEventListener('resize',()=>{map&&map.invalidateSize();render()});
 function appIcon(){try{const c=document.createElement('canvas');c.width=c.height=180;const x=c.getContext('2d');x.fillStyle='#0f3a22';x.fillRect(0,0,180,180);x.fillStyle='#1f6b3c';x.beginPath();x.ellipse(90,128,70,24,0,0,7);x.fill();x.fillStyle='#fff';x.fillRect(86,30,7,100);x.fillStyle='#ffd21f';x.beginPath();x.moveTo(93,30);x.lineTo(140,48);x.lineTo(93,66);x.fill();const l=document.createElement('link');l.rel='apple-touch-icon';l.href=c.toDataURL('image/png');document.head.appendChild(l)}catch(e){}}
