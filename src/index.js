@@ -169,9 +169,9 @@ async function overpass(q) {
 const KEEP_TAGS = ['golf', 'ref', 'par', 'handicap', 'natural', 'water'];
 function compact(el) {
   const t = {}; for (const k of KEEP_TAGS) if (el.tags && el.tags[k] != null) t[k] = el.tags[k];
-  const g = a => a.map(p => [+p.lat.toFixed(7), +p.lon.toFixed(7)]);
+  const g = a => a.map(p => Array.isArray(p) ? [+(+p[0]).toFixed(7), +(+p[1]).toFixed(7)] : [+p.lat.toFixed(7), +p.lon.toFixed(7)]);
   const o = { type: el.type, tags: t };
-  if (el.type === 'node') { o.lat = el.lat; o.lon = el.lon; }
+  if (el.type === 'node') { o.lat = +el.lat; o.lon = +el.lon; }
   if (el.geometry) o.geometry = g(el.geometry);
   if (el.members) o.members = el.members.filter(m => m.role !== 'inner' && m.geometry).map(m => ({ role: m.role, geometry: g(m.geometry) }));
   return o;
@@ -201,6 +201,20 @@ async function courseOSM(env, key, url) {
   if (data.length < 1800000 && els.length) await env.DB.prepare('INSERT INTO osm (key, name, bb, data, n, updated) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET name = excluded.name, bb = excluded.bb, data = excluded.data, n = excluded.n, updated = excluded.updated')
     .bind(key, name, JSON.stringify(bb), data, els.length, Date.now()).run();
   return new Response(`{"name":${JSON.stringify(name)},"bb":${JSON.stringify(bb)},"elements":${data}}`, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+}
+
+async function putOSM(req, env, key) {
+  const b = await body(req);
+  if (!(await auth(env, b))) return json({ error: 'Profile required' }, 401);
+  if (!Array.isArray(b.elements) || !b.elements.length) return json({ error: 'Bad data' }, 400);
+  const els = b.elements.slice(0, 20000).map(compact), data = JSON.stringify(els);
+  if (data.length > 1800000) return json({ error: 'Too big' }, 413);
+  const cur = await env.DB.prepare('SELECT n FROM osm WHERE key = ?').bind(key).first();
+  if (cur && cur.n >= els.length) return json({ ok: true, kept: true });
+  const bb = Array.isArray(b.bb) && b.bb.length === 4 && b.bb.every(Number.isFinite) ? b.bb : null;
+  await env.DB.prepare('INSERT INTO osm (key, name, bb, data, n, updated) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT(key) DO UPDATE SET name = excluded.name, bb = excluded.bb, data = excluded.data, n = excluded.n, updated = excluded.updated')
+    .bind(key, clip(b.name, 120), JSON.stringify(bb), data, els.length, Date.now()).run();
+  return json({ ok: true });
 }
 
 // ---- Feedback: bugs and feature ideas, readable by the app owner ----
@@ -283,6 +297,7 @@ export default {
         if (p === '/api/feedback' && m === 'POST') return await postFeedback(req, env);
         if (p === '/api/feedback/list' && m === 'POST') return await listFeedback(req, env);
         if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/osm$/)) && m === 'GET') return await courseOSM(env, x[1], url);
+        if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/osm$/)) && m === 'POST') return await putOSM(req, env, x[1]);
         if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/data$/))) {
           if (m === 'GET') return await getCourse(env, x[1]);
           if (m === 'POST') return await putCourse(req, env, x[1]);
@@ -299,7 +314,7 @@ export default {
           if (act === 'finish' && m === 'POST') return await finish(req, env, code);
         }
         return json({ error: 'Not found' }, 404);
-      } catch (e) { return json({ error: 'Server error' }, 500); }
+      } catch (e) { return json({ error: 'Server error', detail: String((e && e.message) || e).slice(0, 200) }, 500); }
     }
     return env.ASSETS.fetch(req);
   },

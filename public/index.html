@@ -361,7 +361,8 @@ async function fetchCourseOSM(meta){
     if(!bb)bb=[c[0]-.009,c[1]-.011,c[0]+.009,c[1]+.011]}
   const p=.0012,b=`${bb[0]-p},${bb[1]-p},${bb[2]+p},${bb[3]+p}`;
   const j=await overpass(`[out:json][timeout:45];(way["golf"](${b});relation["golf"](${b});node["golf"="tee"](${b});way["natural"="water"](${b});relation["natural"="water"](${b}););out geom;`);
-  return buildCourse(j.elements||[],{...meta,name,bb})}
+  const els=j.elements||[];if(els.length&&PROF&&PROF.id)api('course/'+encodeURIComponent(meta.key)+'/osm',{elements:els,bb,name}).catch(()=>{});
+  return buildCourse(els,{...meta,name,bb})}
 function setCourse(c,silent){C=c;OV=LS.get('over.'+c.key,{});hzCache={};LS.set('last',c.key);const am=autoMap();
   teeC={};if(c.tees){const tb=S.teeBy||(S.teeBy={});let t=tb[c.key];if(!t||!c.tees[t]){const ks=Object.keys(c.tees),hc=PROF&&PROF.hcp;t=c.tees[S.tee]&&!S.teeBy[c.key]&&c.key==='hlj'?S.tee:(ks[Math.min(ks.length-1,hc==null?1:hc<6?0:hc<16?1:2)]||ks[0]);tb[c.key]=t}S.tee=t;saveS()}
   round=LS.get('round',null);if(!round||round.course!==c.key)newRound(true);else{round.pids=round.pids||round.players.map((_,j)=>j?'l'+j:'me');round.pending=round.pending||[];round.hcps=round.hcps||[]}
