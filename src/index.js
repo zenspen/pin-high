@@ -160,8 +160,9 @@ async function overpass(q) {
       const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 28000);
       const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent(q), headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'PinHigh/1.0 (golf GPS; pin-high.workbench-co.workers.dev)' }, signal: ac.signal });
       clearTimeout(t);
-      if (r.ok) return await r.json();
-      last = new Error('overpass ' + r.status);
+      const t2 = await r.text();
+      if (r.ok) { try { return JSON.parse(t2); } catch { } }
+      last = new Error(u.split('/')[2] + ' ' + r.status + ': ' + t2.replace(/\s+/g, ' ').slice(0, 220));
     } catch (e) { last = e; }
   }
   throw last || new Error('overpass');
