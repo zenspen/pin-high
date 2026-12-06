@@ -205,12 +205,9 @@ table.sc{border-collapse:collapse;width:100%;font-size:15px}
 .flag span::after{content:"";position:absolute;left:3px;top:0;border-left:16px solid var(--red);border-top:6px solid transparent;border-bottom:6px solid transparent}
 .vx{position:relative}.vx span{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:var(--flag);border:2px solid #141a0e}
 #glance{position:fixed;left:0;right:0;top:0;height:100vh;height:100lvh;z-index:1150;background:#000;box-shadow:0 300px 0 #000;color:#c9c9c9;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;padding:calc(var(--st) + 20px) 16px calc(var(--sb) + 20px);text-align:center}
-#gWind{display:flex;align-items:center;gap:12px;margin-top:14px;color:#6c6c6c;font:500 16px Inter,sans-serif}
-#gMusic{position:absolute;left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(var(--sb) + 22px);display:flex;align-items:center;gap:10px;max-width:46vw;padding:0;background:none;border:0;color:#7a7a7a;text-align:left}
-#gMusic .gmi{flex:none;width:52px;height:52px;border-radius:50%;border:1.5px solid #262626;display:grid;place-items:center}
-#gMusic .gmi svg{width:18px;height:18px;fill:#8a8a8a}
-#gMusic .gmt{font:500 12px/1.25 Inter,sans-serif;color:#555;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-#gMusic:active .gmi{background:#111}
+#gWind{display:flex;align-items:center;gap:12px;margin-top:14px;color:#c8c8c8;font:600 20px Inter,sans-serif}
+#gMusic{position:absolute;left:calc(8px + env(safe-area-inset-left,0px));bottom:calc(var(--sb) + 10px);width:84px;height:84px;display:grid;place-items:center;background:none;border:0;border-radius:50%}
+#gMusic svg{width:46px;height:46px;fill:#d8d8d8}#gMusic:active{background:#161616}
 #gFoot{display:flex;flex-direction:column;align-items:center;margin-top:10px}
 .stp{display:grid;grid-template-columns:46px minmax(0,1fr) 46px;gap:6px;height:46px}
 .stp>button{border-radius:14px;background:var(--glass2);border:1px solid var(--line);font-size:24px;font-weight:600;display:grid;place-items:center}
@@ -252,18 +249,31 @@ textarea{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rgba(2
 #gDial{position:absolute;right:0;bottom:0;width:190px;height:190px;touch-action:none;opacity:.8;transition:opacity .5s}
 #gDial.act{opacity:1;transition:opacity .1s}
 #gDial svg{width:100%;height:100%;display:block;overflow:visible}
-#glance .gh{font:600 24px/1 "Barlow Condensed",sans-serif;color:#555}
-#glance .gm{font:700 clamp(150px,52vw,300px)/.82 "Barlow Condensed",sans-serif;letter-spacing:-.02em;color:#cfcfcf}
-#glance .gl{font:600 13px Inter,sans-serif;color:#4a4a4a}
+#glance .gh{font:600 26px/1 "Barlow Condensed",sans-serif;color:#a8a8a8}
+#glance .gm{font:700 clamp(150px,52vw,300px)/.82 "Barlow Condensed",sans-serif;letter-spacing:-.02em;color:#fff}
+#glance .gl{font:700 14px Inter,sans-serif;color:#9a9a9a;letter-spacing:.04em}
 #glance .gfb{display:flex;gap:clamp(36px,14vw,90px);margin-top:6px}
-#glance .gfb b{display:block;font:600 clamp(52px,16vw,84px)/1 "Barlow Condensed",sans-serif;color:#8d8d8d}
-#glance .gp{font:700 clamp(40px,12vw,64px)/1 "Barlow Condensed",sans-serif;color:#b8970f;margin-top:14px;display:flex;align-items:center;gap:14px}
-#glance .gp .club{font-size:.55em;padding:4px 12px;border-radius:12px;background:#b8970f;color:#000}
-#glance .ga{display:flex;gap:16px;flex-wrap:wrap;justify-content:center;font-size:15px;color:#6a6a6a}
+#glance .gfb b{display:block;font:600 clamp(52px,16vw,84px)/1 "Barlow Condensed",sans-serif;color:#dcdcdc}
+#glance .gp{font:700 clamp(40px,12vw,64px)/1 "Barlow Condensed",sans-serif;color:#ffd21f;margin-top:14px;display:flex;align-items:center;gap:14px}
+#glance .gp .club{font-size:.55em;padding:4px 12px;border-radius:12px;background:#ffd21f;color:#000}
+#glance .ga{display:flex;gap:18px;flex-wrap:wrap;justify-content:center;font:600 18px Inter,sans-serif;color:#b4b4b4}
 #glance .ga span{white-space:nowrap}
 #glance .ga i{font-style:normal;display:inline-block}
 #glance .gx{position:absolute;bottom:calc(var(--sb) + 18px);left:20px;right:auto;text-align:left;font-size:12px;color:#262626}
 @media (display-mode:standalone){html,body{height:100vh}}
+.gL,.gR{display:contents}
+@media (orientation:landscape) and (max-height:600px){
+ #glance{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);grid-template-rows:1fr auto auto auto 1fr;column-gap:3vw;row-gap:6px;align-items:center;padding:calc(var(--st) + 8px) calc(env(safe-area-inset-right,0px) + 20px) calc(var(--sb) + 8px) calc(env(safe-area-inset-left,0px) + 20px)}
+ #gBody{display:contents}
+ .gL{grid-column:1;grid-row:1/6;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px}
+ .gR{grid-column:2;grid-row:2;display:flex;flex-direction:column;align-items:center}
+ #gWind{grid-column:2;grid-row:3;justify-self:center;margin-top:4px}
+ #gFoot{grid-column:2;grid-row:4;margin-top:2px}
+ #glance .gm{font-size:min(64vh,40vw)}
+ #glance .gfb{margin-top:0;gap:min(9vw,70px)}#glance .gfb b{font-size:min(19vh,10vw)}
+ #glance .gp{font-size:min(14vh,7vw);margin-top:6px}
+ #gMusic{left:auto;right:calc(6px + env(safe-area-inset-right,0px));bottom:calc(var(--sb) + 4px);width:72px;height:72px}#glance.dialOn #gMusic{bottom:auto;top:calc(var(--st) + 4px)}#gMusic svg{width:38px;height:38px}
+}
 @media (min-width:700px){#card{left:auto;width:420px;right:12px}.mbox{max-width:520px;margin:0 auto;border-radius:24px 24px 0 0}}
 @media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
 </style>
@@ -320,7 +330,7 @@ textarea{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rgba(2
   <div class="dlq" id="dlQuip">Get some putts in, bud.</div><div class="dlf">First time only. After this it opens instantly, for you and everyone else.</div></div></div>
 <div id="load" hidden><div><span class="spin"></span><span id="loadTxt">Loading…</span></div></div>
 <div id="toast" hidden></div>
-<div id="glance" hidden><div id="gBody"></div><div id="gWind" hidden><svg viewBox="0 0 56 56" width="58" height="58" aria-hidden="true"><circle cx="28" cy="28" r="25" fill="none" stroke="#1f1f1f" stroke-width="1.5"/><path d="M28 5.5l2.6 4.2h-5.2z" fill="#3a3a3a"/><g id="gwRot"></g><circle cx="28" cy="28" r="2.3" fill="#5a5a5a"/></svg><span id="gwTxt"></span></div><div id="gFoot"></div><button id="gMusic" hidden aria-label="Pause music"><span class="gmi"></span><span class="gmt"></span></button><div id="gDial" aria-label="Score dial"><svg viewBox="0 0 190 190"><g id="gdRing"></g></svg></div></div>
+<div id="glance" hidden><div id="gBody"></div><div id="gWind" hidden><svg viewBox="0 0 56 56" width="58" height="58" aria-hidden="true"><circle cx="28" cy="28" r="25" fill="none" stroke="#3a3a3a" stroke-width="1.5"/><path d="M28 5l3 4.8h-6z" fill="#8a8a8a"/><g id="gwRot"></g></svg><span id="gwTxt"></span></div><div id="gFoot"></div><button id="gMusic" hidden aria-label="Pause music"></button><div id="gDial" aria-label="Score dial"><svg viewBox="0 0 190 190"><g id="gdRing"></g></svg></div></div>
 
 <script>
 {
@@ -642,13 +652,16 @@ function drawDyn(){if(!C||!map)return;gDyn.clearLayers();const h=H(),P=pos(),G=p
     // distance arcs
     const dG=dist(P,G);if(S.arcs&&dG>110/YD){const hd=bearing(P,G);[100,150,200,250].forEach(y=>{const m=y/(S.units==='yd'?YD:1);if(m>dG-25/YD)return;const pts=[];for(let a=-16;a<=16;a+=4)pts.push(dest(P,hd+a,m));L.polyline(pts,{color:'#fff',weight:1.4,opacity:.7,interactive:false}).addTo(gDyn);lbl(dest(P,hd+19,m),y,'arc').addTo(gDyn)})}
     // hazard chips
-    hzList(h,P,G).slice(0,6).forEach(z=>lbl(z.at,fmt(z.reach)+'·'+fmt(z.carry),z.k).addTo(gDyn))}}
+    hzList(h,P,G).slice(0,6).forEach(z=>{const o={color:z.k==='water'?'#5cc8ff':'#f0d79b',weight:1.4,opacity:.8,dashArray:'2 4',interactive:false};L.polyline([z.lp,z.fp],o).addTo(gDyn);L.polyline([z.lp,z.bp],o).addTo(gDyn);lbl(z.lp,fmt(z.reach)+'·'+fmt(z.carry),z.k).addTo(gDyn)})}}
 const mid=(a,b)=>[(a[0]+b[0])/2,(a[1]+b[1])/2];
 function hzList(h,P,G){const out=[];if(!G)return out;const f=proj(P),g=f(G),L0=Math.hypot(g[0],g[1]);if(L0<20)return out;const u=[g[0]/L0,g[1]/L0],n=[-u[1],u[0]];
-  hazards(hi).forEach(z=>{const q=z.p.map(f);let mn=1e9,mx=-1e9,latMin=1e9,s=0,cnt=0,lo=1e9,hi2=-1e9;q.forEach(p=>{const a=p[0]*u[0]+p[1]*u[1],l=p[0]*n[0]+p[1]*n[1];mn=Math.min(mn,a);mx=Math.max(mx,a);lo=Math.min(lo,l);hi2=Math.max(hi2,l);s+=l;cnt++});
+  const up=unproj(P),placed=[];
+  hazards(hi).forEach(z=>{const q=z.p.map(f);let mn=1e9,mx=-1e9,latMin=1e9,s=0,cnt=0,lo=1e9,hi2=-1e9,fi=0,bi=0;q.forEach((p,k)=>{const a=p[0]*u[0]+p[1]*u[1],l=p[0]*n[0]+p[1]*n[1];if(a<mn){mn=a;fi=k}if(a>mx){mx=a;bi=k}lo=Math.min(lo,l);hi2=Math.max(hi2,l);s+=l;cnt++});
     latMin=lo<0&&hi2>0?0:Math.min(Math.abs(lo),Math.abs(hi2));if(mx<12||mn>L0+15||latMin>45)return;
-    const side=latMin===0?'C':(s/cnt>0?'L':'R');const reach=Math.max(0,mn);const at=unproj(P)([u[0]*(mn+mx)/2+n[0]*(s/cnt),u[1]*(mn+mx)/2+n[1]*(s/cnt)]);
-    out.push({k:z.k,reach,carry:mx,side,at})});return out.sort((a,b)=>a.reach-b.reach)}
+    const side=latMin===0?'C':(s/cnt>0?'L':'R');const reach=Math.max(0,mn);const at=up([u[0]*(mn+mx)/2+n[0]*(s/cnt),u[1]*(mn+mx)/2+n[1]*(s/cnt)]);
+    /* label sits off to the side of the hazard, away from the line of play, with leaders to its front and back edges */
+    const sg=s/cnt>=0?1:-1,al=(mn+mx)/2;let la=sg>0?Math.max(hi2,0)+18:Math.min(lo,0)-18;while(placed.some(o=>Math.abs(o.a-al)<24&&Math.abs(o.l-la)<12))la+=sg*13;placed.push({a:al,l:la});
+    out.push({k:z.k,reach,carry:mx,side,at,lp:up([u[0]*al+n[0]*la,u[1]*al+n[1]*la]),fp:z.p[fi],bp:z.p[bi]})});return out.sort((a,b)=>a.reach-b.reach)}
 function adjChips(pl){return pl.parts.map(p=>{const v=(p.a>=0?'+':'')+Math.round(p.a*(S.units==='yd'?1:1/YD));
   if(p.k==='e')return `<span>${p.ft>=0?'▲':'▼'} ${Math.abs(Math.round(p.ft))} ft <b>${v}</b></span>`;
   if(p.k==='w'){const hw=Math.round(Math.abs(p.head));const dir=p.head>=0?'into':'down';const cr=Math.round(Math.abs(p.cross));const aim=Math.round(p.aim);return `<span>${hw?hw+' mph '+dir:'cross'} <b>${v}</b></span>`+(cr>=3&&aim>=2?`<span>${p.cross>0?'R→L':'L→R'} ${cr} mph · aim <b>${aim} ${p.cross>0?'R':'L'}</b></span>`:'')}
@@ -681,7 +694,7 @@ $('#cardIn').addEventListener('click',e=>{const b=e.target.closest('[data-a]');i
 
 /* ---------- glance mode ---------- */
 let glanceOn=false;
-function setGlance(on){if(on&&DEMO&&DEMO.step===3){$('#coach').hidden=true;const r=$('#cring');if(r)r.hidden=true}if(!on&&DEMO&&DEMO.step===3)setTimeout(()=>coachEvent('glance'),50);glanceOn=on;if(on&&round){round.g=(round.g||0)+1;if(round.g===1)track('glance')}$('#glance').hidden=!on;document.documentElement.style.background=on?'#000':'';const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=on?'#000000':'#0a130e';if(on){wake();dialEl.hidden=!S.gDial;drawGlance()}}
+function setGlance(on){if(on&&DEMO&&DEMO.step===3){$('#coach').hidden=true;const r=$('#cring');if(r)r.hidden=true}if(!on&&DEMO&&DEMO.step===3)setTimeout(()=>coachEvent('glance'),50);glanceOn=on;if(on&&round){round.g=(round.g||0)+1;if(round.g===1)track('glance')}$('#glance').hidden=!on;document.documentElement.style.background=on?'#000':'';const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=on?'#000000':'#0a130e';if(on){wake();dialEl.hidden=!S.gDial;$('#glance').classList.toggle('dialOn',!!S.gDial);drawGlance()}}
 $('#glance').onclick=()=>setGlance(false);
 /* thumb score dial: rotates with your thumb, snaps to each stroke with a little magnetism and a haptic tick */
 const hapt=(()=>{let lab=null;return ()=>{try{if(navigator.vibrate){navigator.vibrate(7);return}
@@ -709,20 +722,19 @@ dialEl.addEventListener('pointermove',e=>{if(!DL.drag)return;let a=dAng(e);if(a<
 const dialEnd=()=>{if(!DL.drag)return;const moved=DL.drag.moved;DL.drag=null;DL.target=DL.val;dialEl.classList.remove('act');
   if(moved&&round){round.scores[0][hi]=DL.val;DL.set=true;markScore(0,hi);saveRound();hapt();render()}dialAnim()};
 dialEl.addEventListener('pointerup',dialEnd);dialEl.addEventListener('pointercancel',dialEnd);
-/* a cloth flag flying downwind from the pin: ripples travel to the fly end, faster and longer in more wind */
+/* wind: an arrow with a wiggling tail. It points where the wind is going; longer and faster wiggle = stronger wind */
 let wfKey='';
-function flagPath(L,A,ph,droop){const n=10,top=[],bot=[];for(let i=0;i<=n;i++){const u=i/n,x=28+u*L,hw=5-1*u,w=A*(.25+.75*u)*Math.sin(u*Math.PI*2.4-ph)+droop*u*u;top.push(x.toFixed(2)+' '+(28-hw+w).toFixed(2));bot.push(x.toFixed(2)+' '+(28+hw+w).toFixed(2))}
-  return 'M'+top.join(' L')+' L'+bot.reverse().join(' L')+'Z'}
+function tailPath(x0,x1,A,ph){const n=12,pts=[];for(let i=0;i<=n;i++){const u=i/n,x=x0+u*(x1-x0),w=A*(1-u)*Math.sin(u*Math.PI*2.6-ph);pts.push(x.toFixed(2)+' '+(28+w).toFixed(2))}return 'M'+pts.join(' L')}
 function windFlag(ws){const b=ws<2?0:Math.min(30,Math.round(ws));const key=String(b);if(key===wfKey)return;wfKey=key;const g=$('#gwRot');
-  if(!b){g.innerHTML=`<path d="${flagPath(9,0,0,5)}" fill="#6e5a10"/>`;return}
-  const L=Math.min(22,11+b*.55),A=Math.min(2.8,.7+b*.11),dur=Math.max(.32,1.5-b*.05).toFixed(2),fr=[0,1,2,3,4,5].map(k=>flagPath(L,A,k/6*Math.PI*2,0));fr.push(fr[0]);
-  g.innerHTML=`<path d="${fr[0]}" fill="#9a7c14"><animate attributeName="d" dur="${dur}s" repeatCount="indefinite" values="${fr.join(';')}"/></path><path d="${fr[0]}" fill="#000" opacity=".22" transform="translate(0 .9)"><animate attributeName="d" dur="${dur}s" begin="-${(dur/5).toFixed(2)}s" repeatCount="indefinite" values="${fr.join(';')}"/></path>`}
+  if(!b){g.innerHTML='<circle cx="28" cy="28" r="3" fill="#8a8a8a"/>';return}
+  const Lt=15+Math.min(b,25)*.55,x0=28-Lt/2,x1=28+Lt/2,A=Math.min(3.4,1.3+b*.09),dur=Math.max(.28,1.3-b*.045).toFixed(2);
+  const fr=[0,1,2,3,4,5].map(k=>tailPath(x0,x1-3,A,-k/6*Math.PI*2));fr.push(fr[0]);
+  g.innerHTML=`<path d="${fr[0]}" fill="none" stroke="#ffd21f" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"><animate attributeName="d" dur="${dur}s" repeatCount="indefinite" values="${fr.join(';')}"/></path><path d="M${x1+3.5} 28 L${x1-4} 23.2 L${x1-2} 28 L${x1-4} 32.8Z" fill="#ffd21f"/>`}
 function glanceMusic(){const b=$('#gMusic');if(!b)return;const on=!!radio.ch;b.hidden=!on||!glanceOn;if(!on)return;const playing=radio.a&&!radio.a.paused;
-  b.querySelector('.gmi').innerHTML=playing?'<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>':'<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
-  b.querySelector('.gmt').textContent=playing?(radio.np||'Radio Paradise · '+radio.ch.name):'Paused';b.setAttribute('aria-label',playing?'Pause music':'Play music')}
+  b.innerHTML=playing?'<svg viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg>':'<svg viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg>';b.setAttribute('aria-label',playing?'Pause music':'Play music')}
 $('#gMusic').addEventListener('click',e=>{e.stopPropagation();if(!radio.a||!radio.ch)return;if(radio.a.paused)radio.a.play().catch(()=>{});else radio.a.pause();glanceMusic()});
 function drawGlance(){const g=$('#gBody');glanceMusic();dialSync();const h=H(),P=pos(),G=pinOf(h)||h.gc;const head=`<div class="gh">Hole ${h.n} · Par ${h.par}${h.hcp?' · Hcp '+h.hcp:''}</div>`;
-  if(!G||!P){g.innerHTML=head+`<div class="gl" style="font-size:18px">${!G?'This hole isn\'t mapped yet':'Waiting for GPS…'}</div>`;$('#gFoot').innerHTML='<div class="gx">Tap anywhere to exit</div>';$('#gWind').hidden=true;return}
+  if(!G||!P){g.innerHTML=head+`<div class="gl" style="font-size:18px">${!G?'This hole isn\'t mapped yet':'Waiting for GPS…'}</div>`;$('#gFoot').innerHTML='';$('#gWind').hidden=true;return}
   const dC=dist(P,G);let fb,est=false;if(h.gp)fb=frontBack(P,h.gp,G);else{fb=[Math.max(0,dC-12/YD),dC+12/YD];est=true}
   const eP=playerElev!=null&&playerElevAt&&dist(playerElevAt,P)<25?playerElev:null;const pl=playsLike(dC,P,G,eP,eAt(h.gc));const cl=clubFor(pl.plays);
   const pY=Math.round(pl.plays*(S.units==='yd'?1:1/YD));const e=pl.parts.find(x=>x.k==='e');
@@ -731,11 +743,11 @@ function drawGlance(){const g=$('#gBody');glanceMusic();dialSync();const h=H(),P
     $('#gwTxt').textContent=calm?'Calm':Math.round(wx.ws)+(wx.wg>wx.ws+4?'–'+Math.round(wx.wg):'')+' mph · '+(head>2?'into you':head<-2?'helping':'cross')}else gw.hidden=true;
   const wind='';
   const acc=preview?'Preview':(me.pos?'GPS ±'+Math.round((me.acc||0)*U())+' '+(S.units==='yd'?'yd':'m'):'');const sc=round&&round.scores[0][h.n-1];
-  const foot=`<div class="ga">${e?`<span>${e.ft>=0?'▲':'▼'} ${Math.abs(Math.round(e.ft))} ft</span>`:''}${wx?`<span>${Math.round(wx.t)}°F</span>`:''}${acc?`<span>${acc}</span>`:''}</div><div class="gx">Tap anywhere to exit</div>`;
+  const foot=`<div class="ga">${e?`<span>${e.ft>=0?'▲':'▼'} ${Math.abs(Math.round(e.ft))} ft</span>`:''}${wx?`<span>${Math.round(wx.t)}°F</span>`:''}${acc?`<span>${acc}</span>`:''}</div>`;
   $('#gFoot').innerHTML=foot;
-  g.innerHTML=head+`<div class="gl">${pinOf(h)?'PIN':'MIDDLE'}</div><div class="gm">${fmt(dC)}</div>
-   <div class="gfb"><div><b>${est?'≈':''}${fmt(fb[0])}</b><span class="gl">Front</span></div><div><b>${est?'≈':''}${fmt(fb[1])}</b><span class="gl">Back</span></div></div>
-   ${dC>20?`<div class="gp">Plays ${pY}${cl?`<span class="club">${esc(cl[0])}</span>`:''}</div>`:''}
+  g.innerHTML=`<div class="gL">`+head+`<div class="gl">${pinOf(h)?'PIN':'MIDDLE'}</div><div class="gm">${fmt(dC)}</div></div>
+   <div class="gR"><div class="gfb"><div><b>${est?'≈':''}${fmt(fb[0])}</b><span class="gl">Front</span></div><div><b>${est?'≈':''}${fmt(fb[1])}</b><span class="gl">Back</span></div></div>
+   ${dC>20?`<div class="gp">Plays ${pY}${cl?`<span class="club">${esc(cl[0])}</span>`:''}</div>`:''}</div>
 `}
 
 /* ---------- header ---------- */
@@ -1114,7 +1126,8 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 /* ---------- what's new ---------- */
 const CHANGES=[
- {v:'30',d:'Dec 6, 2026',t:'Glance, cleaned up',i:['Pause and play your Radio Paradise music right from glance','The wind flag now waves like a real flag: it flies downwind and ripples harder the windier it gets','Glance is yardage-only by default. Want to score from glance? Turn on Score dial on glance in Setup','The dial now shows which hole it scores, and says not scored until you roll it']},
+ {v:'31',d:'Dec 6, 2026',t:'Easier to read in the sun',i:['Glance is brighter and higher contrast, so you can read it in full sun','A big play/pause button for your music on glance','Wind on glance is now an arrow with a wiggling tail: it points where the wind is going, and wiggles faster the harder it blows','Turn your phone sideways for a landscape glance: big number on the left, front, back, plays-like and wind on the right','Bunker and water yardages now sit off to the side with lines to the front and back edges, so they don\'t cover the fairway']},
+ {v:'30',d:'Dec 6, 2026',t:'Glance, cleaned up',i:['Pause and play your Radio Paradise music right from glance','Glance is yardage-only by default. Want to score from glance? Turn on Score dial on glance in Setup','The dial now shows which hole it scores, and says not scored until you roll it']},
  {v:'29',d:'Dec 5, 2026',t:'Pin High Charlotte',i:['A new Charlotte view in Stats: how many golfers are on Pin High, who\'s out on a course right now, this week\'s rounds and birdies, and where Charlotte is playing','Get your golfer number, and watch the count climb toward the next milestone','Just totals. No names, nothing public about you','Tap Pin High Charlotte on the course list to peek any time']},
  {v:'28',d:'Dec 5, 2026',t:'What\'s new, and a cleaner icon',i:['This What\'s new page, so you can see every update. It\'s under Setup, and the app tells you when something new lands','The flag and cup are now centered in the app icon. Delete the home-screen icon and add it again to get the new one (set a PIN first so you keep your rounds)']},
  {v:'27',d:'Dec 5, 2026',t:'Your profile on any phone',i:['Every golfer gets a player code, shown under Setup','Set a PIN and you can sign in on a new phone, or after deleting the app, and get your profile, bag, stats and past rounds back','Your rounds, shots and settings back up automatically']},
@@ -1298,7 +1311,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='30';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='31';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
