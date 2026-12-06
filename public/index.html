@@ -282,6 +282,18 @@ function toast(msg,act,fn,ms=3500){const t=$('#toast');t.innerHTML='<span>'+esc(
 function loading(on,txt){$('#load').hidden=!on;if(txt)$('#loadTxt').textContent=txt}
 const ord=n=>n+(['th','st','nd','rd'][(n%100-20)%10]||['th','st','nd','rd'][n%100]||'th');
 
+/* ---------- usage analytics: small batched events, sent quietly ---------- */
+const DEV=(()=>{let d=LS.get('dev',null);if(!d){d=(crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2)+Date.now());LS.set('dev',d)}return d})();
+let evq=LS.get('evq',[]);
+function track(k,d,c){try{evq.push({k,d:d||undefined,c:c||(typeof C!=='undefined'&&C?C.key:undefined),t:Date.now()});if(evq.length>200)evq=evq.slice(-200);LS.set('evq',evq);if(evq.length>=25)flushEv();else if(k==='round_end'||k==='signup'||k==='feedback')setTimeout(flushEv,3000)}catch(e){}}
+function evBody(batch){const P=LS.get('profile',null);return JSON.stringify({dev:DEV,id:P&&P.id,token:P&&P.token,ev:batch})}
+let evBusy=false;
+async function flushEv(){if(evBusy||!evq.length)return;evBusy=true;const batch=evq.splice(0,60);LS.set('evq',evq);
+  try{const r=await fetch('/api/events',{method:'POST',headers:{'content-type':'application/json'},body:evBody(batch),keepalive:true});if(!r.ok)throw 0}catch(e){evq=batch.concat(evq);LS.set('evq',evq)}evBusy=false}
+setInterval(()=>{if(evq.length)flushEv()},90000);
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&evq.length&&!evBusy){const batch=evq.slice(0,60);try{if(navigator.sendBeacon&&navigator.sendBeacon('/api/events',new Blob([evBody(batch)],{type:'application/json'}))){evq.splice(0,batch.length);LS.set('evq',evq)}}catch(e){}}
+  else if(document.visibilityState==='visible'&&Date.now()-(LS.get('lastOpen',0))>30*60000){LS.set('lastOpen',Date.now());track('open',{v:typeof VER!=='undefined'?VER:'',sa:matchMedia('(display-mode: standalone)').matches?1:0})}});
+
 /* ---------- geo ---------- */
 const R=6371008.8,D2R=Math.PI/180,YD=1.0936133;
 function dist(a,b){const dLa=(b[0]-a[0])*D2R,dLo=(b[1]-a[1])*D2R;const s=Math.sin(dLa/2)**2+Math.cos(a[0]*D2R)*Math.cos(b[0]*D2R)*Math.sin(dLo/2)**2;return 2*R*Math.asin(Math.min(1,Math.sqrt(s)))}
@@ -376,7 +388,7 @@ function setCourse(c,silent){C=c;OV=LS.get('over.'+c.key,{});hzCache={};LS.set('
   if(!silent){hi=Math.min(round.hole||0,c.holes.length-1);drawHole(true)}else{drawHole(false)}
   prefetchElev();loadWx();
   let mk=0;Object.values(OV).forEach(o=>{if(o&&!o.auto&&(o.tee||o.gc)&&!o.updated){o.updated=Date.now();o.dirty=1;mk++}});if(mk)LS.set('over.'+c.key,OV);
-  pullMap();
+  pullMap();if(!silent)track('course',{n:c.name,tee:S.tee});
   const unm=c.holes.filter((b,i)=>!H(i).gc).length;drawHole(false);
   if(am&&am!==LS.get('amc.'+c.key,0)){LS.set('amc.'+c.key,am);toast('Auto-mapped '+am+' holes from the course map. Glance at each green outline as you go.',null,null,6000)}
   else if(!silent&&unm&&!c.greens.length)toast('This course has no greens on the map yet. On each tee, tap "I\'m on the tee".',null,null,6000);
@@ -423,9 +435,9 @@ function autoGreenCapture(){if(!C||editing||preview||!C.greens.length)return;con
   if(k<0){onGreenN=0;return}if(++onGreenN<3)return;onGreenN=0;const o=OV[h.n]||{};OV[h.n]={tee:o.tee||h.tee||null,gc:gCent(k),gp:C.greens[k]};touchOV(h.n);autoMap();LS.set('over.'+C.key,OV);hzCache={};drawHole(false);toast('Green saved for hole '+h.n+'. Next round it\'s mapped.')}
 
 /* ---------- shared hole map: everyone's tee and green edits sync to everyone ---------- */
-async function resetHole(n){delete OV[n];LS.set('over.'+C.key,OV);hzCache={};autoMap();editing=null;$('#banner').hidden=true;drawHole(true);
+async function resetHole(n){track('map_reset',{hole:n});delete OV[n];LS.set('over.'+C.key,OV);hzCache={};autoMap();editing=null;$('#banner').hidden=true;drawHole(true);
   try{const d=await api('course/'+encodeURIComponent(C.key)+'/map',{items:[{hole:n,reset:1}]});mergeMap(d.holes,false);const pre=C.key+':'+n+':';[...autoSent].forEach(k=>{if(k.startsWith(pre))autoSent.delete(k)});pushMap();toast('Hole '+n+' reset to auto for everyone')}catch(e){toast('Reset here. It\'ll reset for everyone once you have signal.')}}
-function touchOV(n){const o=OV[n];if(!o)return;o.updated=Date.now();o.dirty=1;delete o.auto;LS.set('over.'+C.key,OV);clearTimeout(touchOV.t);touchOV.t=setTimeout(pushMap,800)}
+function touchOV(n){const o=OV[n];if(!o)return;track('map_edit',{hole:+n});o.updated=Date.now();o.dirty=1;delete o.auto;LS.set('over.'+C.key,OV);clearTimeout(touchOV.t);touchOV.t=setTimeout(pushMap,800)}
 let mapBusy=false;const autoSent=new Set();
 async function pushMap(){if(!C||!PROF||!PROF.id||mapBusy)return;const key=C.key;const items=Object.entries(OV).filter(([n,o])=>o&&o.dirty&&!o.auto).map(([n,o])=>({hole:+n,tee:o.tee||null,gc:o.gc||null,gp:o.gp||null,updated:o.updated}));
   Object.entries(OV).forEach(([n,o])=>{if(o&&o.auto&&o.gc){const k=key+':'+n+':'+o.gc.join(',');if(!autoSent.has(k)){autoSent.add(k);items.push({hole:+n,tee:o.tee||null,gc:o.gc,gp:o.gp||null,auto:1})}}});
@@ -547,8 +559,8 @@ function drawHole(reframe){if(!C||!map)return;gStatic.clearLayers();target=null;
   if(editing||pinMode)C.greens.forEach((g,k)=>{const hot=editing&&editing.cands&&editing.cands.includes(k);L.polygon(smooth(g),{color:hot?'#ffd21f':'#fff',weight:hot?3:1,opacity:hot?1:.45,fillOpacity:hot?.22:.04,interactive:false}).addTo(gStatic)});
   updHeader();if(preview&&(!virt||reframe&&!editing)){virt=h.tee||(h.gc?dest(h.gc,180,150):C.center);updPlayerElev()}if(reframe)frame(true);render()}
 function onMapClick(e){const p=[e.latlng.lat,e.latlng.lng];if(editing)return editClick(p);
-  const h=H();if(pinMode){if(!h.gc)return;const ok=h.gp?inPoly(p,h.gp)||dist(p,h.gc)<12:dist(p,h.gc)<30;if(!ok){toast('Tap on the green to place the pin');return}round.pins[h.n]=p;saveRound();pinMode=false;$('#rbPin').classList.remove('on');drawHole(false);toast('Pin set for hole '+h.n,'Reset',()=>{delete round.pins[h.n];saveRound();drawHole(false)});return}
-  target=p;elevOf(p).then(()=>render());render()}
+  const h=H();if(pinMode){if(!h.gc)return;const ok=h.gp?inPoly(p,h.gp)||dist(p,h.gc)<12:dist(p,h.gc)<30;if(!ok){toast('Tap on the green to place the pin');return}round.pins[h.n]=p;saveRound();track('pin');pinMode=false;$('#rbPin').classList.remove('on');drawHole(false);toast('Pin set for hole '+h.n,'Reset',()=>{delete round.pins[h.n];saveRound();drawHole(false)});return}
+  target=p;if(round)round.tg=(round.tg||0)+1;elevOf(p).then(()=>render());render()}
 
 /* ---------- render (card + dynamic layer) ---------- */
 let rq=0,dragging=false;function render(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;try{if(!dragging&&!editing)drawDyn();drawCard()}catch(err){console.error(err)}})}
@@ -603,7 +615,7 @@ $('#cardIn').addEventListener('click',e=>{const b=e.target.closest('[data-a]');i
 
 /* ---------- glance mode ---------- */
 let glanceOn=false;
-function setGlance(on){glanceOn=on;$('#glance').hidden=!on;document.documentElement.style.background=on?'#000':'';const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=on?'#000000':'#0a130e';if(on){wake();drawGlance()}}
+function setGlance(on){glanceOn=on;if(on&&round){round.g=(round.g||0)+1;if(round.g===1)track('glance')}$('#glance').hidden=!on;document.documentElement.style.background=on?'#000':'';const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=on?'#000000':'#0a130e';if(on){wake();drawGlance()}}
 $('#glance').onclick=()=>setGlance(false);
 /* thumb score dial: rotates with your thumb, snaps to each stroke with a little magnetism and a haptic tick */
 const hapt=(()=>{let lab=null;return ()=>{try{if(navigator.vibrate){navigator.vibrate(7);return}
@@ -660,7 +672,7 @@ $('#holeBtn').onclick=()=>{if(!C){$('#picker').hidden=false;return}const sc=roun
   modal(`<div class="mhead"><b>Go to hole</b><button data-x>Close</button></div>${C.tees?`<div class="seg" style="margin-bottom:14px">${Object.keys(C.tees).map(t=>`<button data-tee="${esc(t)}" class="${t===S.tee?'on':''}">${esc(t)}</button>`).join('')}</div>`:''}<div class="grid18">${C.holes.map((b,i)=>`<button data-h="${i}" class="${i===hi?'on':''}">${b.n}<small>${sc[i]?sc[i]:'par '+b.par}</small></button>`).join('')}</div>`,m=>{m.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{closeModal();setHole(+b.dataset.h)});m.querySelectorAll('[data-tee]').forEach(b=>b.onclick=()=>{setTee(b.dataset.tee);m.querySelectorAll('[data-tee]').forEach(x=>x.classList.toggle('on',x===b));toast(b.dataset.tee+' tees'+(teeApprox()?' · yardages approximate':''))})})};
 $('#rbFrame').onclick=()=>frame(true);
 function updNeedle(){const n=$('#needle');if(n)n.style.transform='rotate('+(-viewH)+'deg)';$('#rbNorth').classList.toggle('on',!!S.northUp)}
-$('#rbNorth').onclick=()=>{S.northUp=!S.northUp;saveS();frame(true);updNeedle();toast(S.northUp?'North up. Twist with two fingers any time.':'Hole up: the green is always at the top')};
+$('#rbNorth').onclick=()=>{S.northUp=!S.northUp;track('north',{on:S.northUp?1:0});saveS();frame(true);updNeedle();toast(S.northUp?'North up. Twist with two fingers any time.':'Hole up: the green is always at the top')};
 $('#rbPin').onclick=()=>{pinMode=!pinMode;$('#rbPin').classList.toggle('on',pinMode);drawHole(false);if(pinMode)toast('Tap the pin location on the green')};
 $('#rbArcs').onclick=()=>{S.arcs=!S.arcs;saveS();$('#rbArcs').classList.toggle('on',S.arcs);render()};
 $('#rbEdit').onclick=()=>startEdit();
@@ -696,7 +708,7 @@ function shotTap(){const P=pos();if(!P)return;const h=H();const from=startOf(h);
   if(!from){round.chain[h.n]={from:P,shots:0};saveRound();render();toast('Start spot saved. Tap again at your ball.');return}
   const y=Math.round(dist(from,P)*YD);if(y<5){toast('That\'s where your last shot started');return}
   const c=chainOf(h)||{shots:0};const first=!c.shots;const club=guessClub(y,first,h.par);
-  shotLog.push({c:club,y,h:h.n,course:C.key,t:Date.now(),from,to:P,first:first?1:0});if(shotLog.length>600)shotLog.shift();LS.set('shots',shotLog);
+  shotLog.push({c:club,y,h:h.n,course:C.key,t:Date.now(),from,to:P,first:first?1:0});track('shot',{club,y,first:first?1:0,hole:h.n});if(shotLog.length>600)shotLog.shift();LS.set('shots',shotLog);
   round.chain[h.n]={from:P,shots:c.shots+1};saveRound();render();
   const idx=shotLog.length-1;toast(club+' · '+y+' yds logged','Change',()=>pickClub(idx),5000)}
 function pickClub(idx){const s0=shotLog[idx];if(!s0)return;
@@ -764,7 +776,7 @@ async function syncProfile(){if(!PROF)return;try{const j=await api('profile',{na
 function clubYd(k){const c=S.clubs.find(x=>x[0]===k);return c?c[1]:''}
 function openProfile(first){const p=PROF||{name:(S.players[0]&&S.players[0]!=='Me')?S.players[0]:'',hcp:null};const dr0=clubYd('Dr'),i70=clubYd('7i');
   modal(`<div class="mhead"><b>${first?'Welcome to Pin High':'Your profile'}</b><button data-x>${first?'Later':'Close'}</button></div>
-   ${first?'<p class="sub">Set up once. Friends see your name and handicap when you play together, and your stats follow every round.</p>':''}
+   ${first?'<p class="sub">Set up once. Friends see your name and handicap when you play together, and your stats follow every round. Pin High saves your rounds and app usage to keep improving; your data is never sold.</p>':''}
    <div class="box"><div class="row"><span class="grow">Name</span><input id="pfN" value="${esc(p.name)}" style="width:60%" autocomplete="given-name"></div>
    <div class="row"><div class="grow">Handicap<small>Leave blank if you don't have one</small></div><input id="pfH" type="number" inputmode="decimal" step="0.1" value="${p.hcp??''}" style="width:90px;text-align:right"></div>
    <div class="row"><div class="grow">Driver<small>Your usual distance</small></div><input id="pfD" type="number" inputmode="numeric" value="${dr0}" style="width:90px;text-align:right"></div>
@@ -774,14 +786,14 @@ function openProfile(first){const p=PROF||{name:(S.players[0]&&S.players[0]!=='M
       const hv=m.querySelector('#pfH').value.trim(),hcp=hv===''?null:Math.max(-10,Math.min(54,Math.round(parseFloat(hv)*10)/10));
       const dr=parseInt(m.querySelector('#pfD').value,10),i7=parseInt(m.querySelector('#pfI').value,10);
       if(dr>100&&(dr!==dr0||(i7||'')!==i70)){S.clubs=bagFrom(dr,i7>60?i7:null);S.bagV=2}
-      PROF={...(PROF||{}),name,hcp};LS.set('profile',PROF);S.players[0]=name;saveS();
+      if(!PROF)track('signup',{hcp,dr:dr||null,i7:i7||null});PROF={...(PROF||{}),name,hcp};LS.set('profile',PROF);S.players[0]=name;saveS();
       if(round){round.players[0]=name;round.hcps=round.hcps||[];round.hcps[0]=hcp;saveRound()}closeModal();syncProfile();render();if(tab==='set')renderSet();if(tab==='card')renderCard();toast('Saved')}})}
 async function loadStats(){const el=$('#pStats');if(!el||!PROF||!PROF.id)return;try{const st=await api('profile/'+PROF.id+'/stats');if(!$('#pStats'))return;
   const f=(v,u='')=>v==null?'–':v+u;
   $('#pStats').innerHTML=`<div class="stats" style="margin:4px 0 10px"><div class="stat"><b>${st.played}</b><span>Rounds</span></div><div class="stat"><b>${f(st.avg18)}</b><span>Avg 18</span></div><div class="stat"><b>${f(st.best18)}</b><span>Best 18</span></div><div class="stat"><b>${f(st.puttsPer18)}</b><span>Putts / 18</span></div><div class="stat"><b>${f(st.fir,'%')}</b><span>Fairways</span></div><div class="stat"><b>${f(st.gir,'%')}</b><span>Greens</span></div></div>`+
    st.rounds.slice(0,6).map(r=>`<div class="row"><div class="grow">${esc(r.course)}<small>${new Date(r.date).toLocaleDateString()} · ${r.holes} holes</small></div><b class="num" style="font-size:22px">${r.score}</b><span class="mutetxt" style="width:3em;text-align:right">${r.toPar===0?'E':(r.toPar>0?'+':'')+r.toPar}</span></div>`).join('')}catch(e){}}
 function manualOV(){const o={};Object.entries(OV).forEach(([n,v])=>{if(v&&!v.auto&&v.gc)o[n]={tee:v.tee||null,gc:v.gc,gp:v.gp||null}});return o}
-function markScore(j,i){if(!round)return;if(!round.code){if(PROF&&PROF.id)ensureServerRound().catch(()=>{});return}
+function markScore(j,i){if(!round)return;if(!round.started){round.started=1;track('round_start',{n:C&&C.name,tee:S.tee,players:round.players.length})}if(!round.code){if(PROF&&PROF.id)ensureServerRound().catch(()=>{});return}
   const it={player:round.pids[j],hole:i+1,strokes:round.scores[j][i],updated:Date.now()};if(j===0){it.putts=round.putts[i];it.fir=round.fir[i]}
   round.pending=(round.pending||[]).filter(x=>!(x.player===it.player&&x.hole===it.hole));round.pending.push(it);saveRound();flush()}
 async function ensureServerRound(){if(round.code)return round.code;if(!PROF||!PROF.id||!C)throw new Error('Create your profile first');if(creating)return creating;
@@ -805,7 +817,7 @@ function applyServer(d){if(!d||!d.round||!round||d.round.code!==round.code||!C)r
   const sig=JSON.stringify([ps.map(p=>p.player+p.name+p.hcp),scores,putts,fir]);
   round.players=ps.map(p=>p.name);round.hcps=ps.map(p=>p.hcp);round.pids=ps.map(p=>p.player);round.scores=scores;round.putts=putts;round.fir=fir;saveRound();
   if(sig!==applyServer.last){applyServer.last=sig;if(tab==='card'&&$('#modal').hidden)renderCard();render()}}
-async function inviteFriends(){if(!PROF||!PROF.id){toast('Set up your profile first');openProfile(true);return}
+async function inviteFriends(){track('invite');if(!PROF||!PROF.id){toast('Set up your profile first');openProfile(true);return}
   try{loading(true,'Creating round…');const code=await ensureServerRound();loading(false);if(!code)return;renderCard();
     const url=location.origin+'/#join='+code,text='Join my round at '+C.name+' on Pin High (code '+code+')';
     if(navigator.share){try{await navigator.share({title:'Pin High',text,url})}catch(e){}}else{try{await navigator.clipboard.writeText(text+' '+url);toast('Invite link copied')}catch(e){toast('Code: '+code)}}}
@@ -821,14 +833,15 @@ async function joinRound(code){code=String(code).toUpperCase().replace(/[^A-Z0-9
     if(!C||C.key!==r.course)throw new Error('Couldn\'t load that course');
     if(meta.ov){let ch=0;Object.entries(meta.ov).forEach(([n,o])=>{if(!OV[n]||OV[n].auto){OV[n]=o;ch++}});if(ch){LS.set('over.'+C.key,OV);hzCache={};autoMap();drawHole(true)}}
     if(r.tee&&C.tees&&C.tees[r.tee]){S.tee=r.tee;saveS();updHeader()}
-    if(!(round&&round.code===code)){newRound(true);round.code=code}applyServer(d);showTab('card');toast('You\'re in round '+code)}
+    if(!(round&&round.code===code)){newRound(true);round.code=code}applyServer(d);showTab('card');track('join');toast('You\'re in round '+code)}
   catch(e){toast(e.message||'Couldn\'t join')}loading(false)}
 
 /* ---------- round history, end of round, GHIN, support ---------- */
 const SUPPORT={venmo:'SpencerCallahan',label:'Buy me a beer'}; // set venmo to your @handle (no @) to turn on the tip jar
 function roundHas(r){return r&&r.scores&&r.scores[0]&&r.scores[0].some(v=>v!=null)}
 function roundStale(r){if(!r)return false;const age=Date.now()-(r.last||r.start||0);const day=new Date(r.start).toDateString()!==new Date().toDateString();return age>10*3600e3||(day&&age>3*3600e3)}
-function archiveRound(r){if(!roundHas(r))return false;const c=LS.get('course.'+r.course,null);const h=LS.get('history',[]);
+function archiveRound(r){if(!roundHas(r))return false;try{const pars=r.pars&&r.pars.length?r.pars:[];const s0=r.scores[0];const pl=s0.map((v,i)=>v!=null?i:-1).filter(i=>i>=0);const sc=pl.reduce((a,i)=>a+s0[i],0),pr=pl.reduce((a,i)=>a+(pars[i]||4),0);
+    track('round_end',{n:r.courseName,tee:r.tee,score:sc,toPar:sc-pr,holes:pl.length,players:r.players.length,putts:pl.reduce((a,i)=>a+(r.putts&&r.putts[i]||0),0),fir:pl.filter(i=>r.fir&&r.fir[i]==='Hit').length,group:r.code?1:0,glances:r.g||0,targets:r.tg||0,mins:Math.round(((r.last||Date.now())-r.start)/60000),scores:s0},r.course)}catch(e){}const c=LS.get('course.'+r.course,null);const h=LS.get('history',[]);
   const rec={id:'r'+(r.start||Date.now()),course:r.course,courseName:r.courseName||(c&&c.name)||'Golf round',pars:(r.pars&&r.pars.length?r.pars:(c?c.holes.map(x=>x.par):[])),tee:r.tee||'',start:r.start,end:r.last||Date.now(),
     players:r.players,hcps:r.hcps||[],scores:r.scores,putts:r.putts,fir:r.fir,code:r.code||null,posted:false};
   const i=h.findIndex(x=>x.id===rec.id);if(i>=0)h[i]=rec;else h.unshift(rec);LS.set('history',h.slice(0,60));return true}
@@ -853,8 +866,8 @@ function showSummary(r,fromHistory){if(!r)return;const st=recStats(r),skinsTxt=(
    <div class="acts"><button class="btn" id="smShare">Share</button><a class="btn primary" id="smGhin" href="https://www.ghin.com/login" target="_blank" rel="noopener">Copy &amp; open GHIN</a></div>
    ${fromHistory?`<div class="acts"><button class="btn" id="smPosted">${r.posted?'Mark not posted':'Mark as posted'}</button><button class="btn red" id="smDel">Delete</button></div>`:''}${sup}`,m=>{
     const txt=ghinText(r);
-    m.querySelector('#smGhin').addEventListener('click',()=>{try{navigator.clipboard.writeText(txt)}catch(e){}setPosted(r.id,true)});
-    m.querySelector('#smShare').onclick=async()=>{try{if(navigator.share)await navigator.share({text:txt+'\n\nTracked with Pin High · '+location.origin});else{await navigator.clipboard.writeText(txt);toast('Copied')}}catch(e){}};
+    m.querySelector('#smGhin').addEventListener('click',()=>{track('ghin');try{navigator.clipboard.writeText(txt)}catch(e){}setPosted(r.id,true)});
+    m.querySelector('#smShare').onclick=async()=>{track('share');try{if(navigator.share)await navigator.share({text:txt+'\n\nTracked with Pin High · '+location.origin});else{await navigator.clipboard.writeText(txt);toast('Copied')}}catch(e){}};
     const pb=m.querySelector('#smPosted');if(pb)pb.onclick=()=>{setPosted(r.id,!r.posted);closeModal()};
     const db=m.querySelector('#smDel');if(db)db.onclick=e=>{const b=e.currentTarget;if(b.dataset.c){LS.set('history',LS.get('history',[]).filter(x=>x.id!==r.id));closeModal()}else{b.dataset.c=1;b.textContent='Tap again to delete'}}})}
 function setPosted(id,v){const h=LS.get('history',[]);const x=h.find(y=>y.id===id);if(x){x.posted=v;LS.set('history',h)}}
@@ -864,7 +877,7 @@ function pastHtml(){const h=LS.get('history',[]);if(!h.length)return '';return `
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 function openFeedback(kind){modal(`<div class="mhead"><b>${kind==='bug'?'Report a bug':'Suggest a feature'}</b><button data-x>Cancel</button></div><p class="sub">${kind==='bug'?'What happened, and what did you expect? Mention the course and hole if it matters.':'What would make Pin High better for you and your group?'}</p><textarea id="fbT" maxlength="4000"></textarea><div class="acts" style="grid-template-columns:1fr;margin-top:12px"><button class="btn primary" id="fbS">Send</button></div>`,m=>{
   m.querySelector('#fbS').onclick=async()=>{const t=m.querySelector('#fbT').value.trim();if(t.length<3){toast('Tell us a bit more');return}const b=m.querySelector('#fbS');b.disabled=true;b.textContent='Sending…';
-    try{await api('feedback',{kind,text:t,name:PROF&&PROF.name,context:{v:VER,course:C&&C.key,hole:C?H().n:null,tee:S.tee,standalone:matchMedia('(display-mode: standalone)').matches,ua:navigator.userAgent.slice(0,160)}});closeModal();toast('Thanks! Spencer reads every one.')}
+    try{await api('feedback',{kind,text:t,name:PROF&&PROF.name,context:{v:VER,course:C&&C.key,hole:C?H().n:null,tee:S.tee,standalone:matchMedia('(display-mode: standalone)').matches,ua:navigator.userAgent.slice(0,160)}});closeModal();track('feedback',{kind});toast('Thanks! Spencer reads every one.')}
     catch(e){b.disabled=false;b.textContent='Send';toast(e.message||'Couldn\'t send. Check signal.')}}})}
 async function checkInbox(){if(!PROF||PROF.id!==ADMIN_ID)return;try{const d=await api('feedback/list',{});const n=d.items.filter(x=>!x.done).length;if(n)toast(n+' open feedback item'+(n>1?'s':''),'Open',openInbox,7000)}catch(e){}}
 async function openInbox(){let d;try{d=await api('feedback/list',{})}catch(e){toast(e.message);return}
@@ -918,8 +931,9 @@ function renderSet(){const p=$('#pSet');const tg=(k,lab,sub)=>`<div class="row">
    <div class="row"><div class="grow">Elevation strength<small>100% is the standard rule</small></div><input type="number" inputmode="numeric" id="elevP" value="${S.elevPct}" style="width:80px;text-align:right"></div></div>
    <h3>Display</h3><div class="box"><div class="row"><span class="grow">Units</span><div class="seg"><button data-u="yd" class="${S.units==='yd'?'on':''}">Yards</button><button data-u="m" class="${S.units==='m'?'on':''}">Meters</button></div></div>${tg('arcs','Distance arcs','100/150/200/250 rings from you')}${tg('wake','Keep screen on','Stops the phone sleeping mid-round')}</div>
    ${SUPPORT.venmo?`<h3>Support Pin High</h3><div class="box"><div class="row"><div class="grow">Pin High is free with no ads<small>If it helps your game, a tip keeps it running</small></div><a class="chip" href="https://venmo.com/u/${encodeURIComponent(SUPPORT.venmo)}" target="_blank" rel="noopener">${esc(SUPPORT.label)}</a></div></div>`:''}
-   <h3>Help &amp; feedback</h3><div class="box"><div class="row"><span class="grow">How Pin High works</span><button class="chip" id="hIntro">Show</button></div><div class="row"><div class="grow">Report a bug<small>Something wrong or broken</small></div><button class="chip" id="hBug">Report</button></div><div class="row"><div class="grow">Suggest a feature<small>What would make it better</small></div><button class="chip" id="hIdea">Suggest</button></div>${PROF&&PROF.id===ADMIN_ID?'<div class="row"><span class="grow"><b>Feedback inbox</b></span><button class="chip" id="hInbox">Open</button></div>':''}</div>
+   <h3>Help &amp; feedback</h3><div class="box"><div class="row"><span class="grow">How Pin High works</span><button class="chip" id="hIntro">Show</button></div><div class="row"><div class="grow">Report a bug<small>Something wrong or broken</small></div><button class="chip" id="hBug">Report</button></div><div class="row"><div class="grow">Suggest a feature<small>What would make it better</small></div><button class="chip" id="hIdea">Suggest</button></div>${PROF&&PROF.id===ADMIN_ID?'<div class="row"><span class="grow"><b>Admin dashboard</b><small>Golfers, courses, rounds, usage, feedback</small></span><a class="chip" href="/admin.html">Open</a></div><div class="row"><span class="grow"><b>Feedback inbox</b></span><button class="chip" id="hInbox">Open</button></div>':''}</div>
    <h3>Hole mapping</h3><div class="box"><div class="row"><div class="grow">Mapping code<small>Hole edits already sync to everyone automatically. This copies them as a code too.</small></div><button class="chip" id="expM">Copy</button></div><div class="row"><input id="impM" placeholder="Paste a mapping code"><button class="chip" id="impB">Import</button></div>${Object.keys(OV).length?'<div class="row"><span class="grow">Reset to the shared map</span><button class="chip" id="clrM">Clear</button></div>':''}</div>
+   <p class="fine">Pin High saves your profile, rounds, scores and how you use the app so it can keep getting better. It doesn't keep your GPS trail, and your data is never sold.</p>
    <p class="fine">Course maps © OpenStreetMap contributors (ODbL) · Imagery © Esri, Maxar, Earthstar Geographics · Elevation USGS 3DEP and Open-Meteo · Weather Open-Meteo. Plays-like numbers are estimates.</p>`;
   p.querySelectorAll('[data-t]').forEach(b=>b.onclick=()=>{S[b.dataset.t]=!S[b.dataset.t];saveS();renderSet();render();if(b.dataset.t==='wake')wake()});
   p.querySelectorAll('[data-tee]').forEach(b=>b.onclick=()=>{setTee(b.dataset.tee);renderSet()});
@@ -964,6 +978,7 @@ function closeModal(){const m=$('#modal');m.hidden=true;m.innerHTML='';if(tab===
 function showTab(t){tab=t;$$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));$('#pCard').hidden=t!=='card';$('#pBag').hidden=t!=='bag';$('#pSet').hidden=t!=='set';
   if(t==='card')renderCard();if(t==='bag')renderBag();if(t==='set')renderSet();if(t==='play'){render();map&&map.invalidateSize()}}
 $$('#tabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
+document.addEventListener('click',e=>{const a=e.target.closest('a[href*="venmo.com"]');if(a)track('tip')});
 
 /* ---------- picker ---------- */
 let pickerSorted=false;
@@ -990,7 +1005,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='19';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='20';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
@@ -1000,7 +1015,7 @@ function boot(){if(typeof L==='undefined'){document.body.insertAdjacentHTML('bef
   initMap();$('#rbArcs').classList.toggle('on',S.arcs);renderPicker();startGPS();
   const last=LS.get('last',null),c=last&&LS.get('course.'+last,null);
   if(c){setCourse(c);const pr=PRESETS.find(p=>p.key===c.key);refreshCourse({key:c.key,name:c.name,center:c.center,bb:c.bb,preset:pr},true)}else $('#picker').hidden=false;
-  render();updChips();
+  render();updChips();LS.set('lastOpen',Date.now());track('open',{v:VER,sa:matchMedia('(display-mode: standalone)').matches?1:0,w:innerWidth});setTimeout(flushEv,4000);
   const jm=location.hash.match(/join=([A-Za-z0-9]{4,6})/);if(jm){try{history.replaceState(null,'',location.pathname)}catch(e){}joinRound(jm[1])}
   else if(!PROF)setTimeout(()=>LS.get('intro',0)?openProfile(true):openIntro(true),600);else if(!PROF.id)syncProfile();else setTimeout(checkInbox,2500)}
 boot();

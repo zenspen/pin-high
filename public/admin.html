@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#0a130e">
+<title>Pin High Admin</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* VOICE work: the owner's control room
+   IDEA the clubhouse tee sheet: who's out, where, and how they scored
+   PICTURE the 30-day bar strip of active golfers with rounds marked on it
+   COLOUR near-black green ground, white ink, flagstick yellow for the lead series, quiet grey for the rest
+   TYPE Barlow Condensed for figures + Inter
+   LAYOUT finding title and KPI row up top, the 30-day strip full width, then courses / rounds / golfers / usage / feedback bands */
+:root{--bg:#0a130e;--panel:#101c15;--line:rgba(255,255,255,.1);--ink:#f2f6f3;--mute:#93a299;--flag:#ffd21f;--good:#5ee08a;--red:#ff6b5e;--st:env(safe-area-inset-top,0px)}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.45 Inter,system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1240px;margin:0 auto;padding:calc(var(--st) + 20px) max(5vw,16px,env(safe-area-inset-right,0px)) 60px max(5vw,16px,env(safe-area-inset-left,0px))}
+.top{display:flex;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.top .grow{flex:1 1 280px}
+h1{font:700 clamp(32px,6vw,48px)/1.02 "Barlow Condensed",sans-serif;margin:6px 0 4px;letter-spacing:-.01em}
+.sub{color:var(--mute);margin:0;font-size:14px}
+.btn{display:inline-flex;align-items:center;gap:6px;height:40px;padding:0 14px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.06);color:var(--ink);font:600 14px Inter,sans-serif;text-decoration:none;cursor:pointer}
+.btn.y{background:var(--flag);color:#141a0e;border-color:var(--flag)}
+.kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(9.5em,1fr));gap:10px;margin:18px 0 8px}
+.kpi{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:12px 14px}
+.kpi b{display:block;font:700 34px/1 "Barlow Condensed",sans-serif;font-variant-numeric:tabular-nums}
+.kpi span{font-size:12.5px;color:var(--mute)}
+.kpi em{font-style:normal;color:var(--good);font-weight:600}
+h2{font:700 26px/1.1 "Barlow Condensed",sans-serif;margin:34px 0 10px}
+h2 small{font:500 13px Inter,sans-serif;color:var(--mute);margin-left:8px}
+.panel{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:14px 16px}
+.strip{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:end;gap:3px;height:200px;padding-top:22px;position:relative}
+.col{display:flex;flex-direction:column;justify-content:flex-end;align-items:center;height:100%;position:relative}
+.bar{width:100%;background:var(--flag);border-radius:4px 4px 1px 1px;min-height:2px}
+.rd{position:absolute;left:50%;transform:translateX(-50%);width:8px;height:8px;border-radius:50%;background:#fff;border:2px solid var(--bg)}
+.col i{position:absolute;bottom:-20px;font-style:normal;font-size:10.5px;color:var(--mute);white-space:nowrap}
+.col .v{position:absolute;top:-18px;font-size:11px;font-weight:700;color:var(--ink);white-space:nowrap}
+.legend{display:flex;gap:16px;font-size:12.5px;color:var(--mute);margin-top:28px;flex-wrap:wrap}
+.legend span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:6px;vertical-align:-1px;background:var(--flag)}
+.legend span.w::before{background:#fff;border-radius:50%}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,520px),1fr));gap:16px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th{font-size:12px;color:var(--mute);font-weight:600;text-align:left;padding:8px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+td{padding:9px 8px;border-bottom:1px solid rgba(255,255,255,.05);vertical-align:top}
+td.n,th.n{text-align:right;font-variant-numeric:tabular-nums;white-space:nowrap}
+tr:last-child td{border-bottom:0}
+.hb{display:grid;grid-template-columns:minmax(7em,auto) minmax(0,1fr) max-content;gap:10px;align-items:center;padding:6px 0}
+.hb .t{height:12px;border-radius:6px;background:rgba(255,255,255,.07);overflow:hidden}.hb .t b{display:block;height:100%;background:var(--flag)}
+.hb .x{font-size:13px;color:var(--mute);white-space:nowrap;font-variant-numeric:tabular-nums}
+.fb{padding:12px 0;border-bottom:1px solid var(--line)}.fb:last-child{border-bottom:0}
+.fb p{margin:6px 0;white-space:pre-wrap}.fb small{color:var(--mute)}
+.tag{display:inline-block;font-size:11.5px;font-weight:700;border-radius:6px;padding:2px 7px;margin-right:6px}
+.tag.bug{background:rgba(255,107,94,.16);color:#ffb0a8}.tag.idea{background:rgba(94,224,138,.14);color:#a9efbf}
+.fb.done{opacity:.45}
+.empty{color:var(--mute);padding:8px 0}
+.msg{max-width:30em;margin:18vh auto;text-align:center;color:var(--mute)}
+.mutetxt{color:var(--mute)}
+@media(max-width:600px){table{font-size:13px}th,td{padding:7px 5px}.strip{height:160px}.col i{display:none}.col:nth-child(5n+1) i{display:block}}
+</style>
+</head>
+<body>
+<div class="wrap" id="app"><div class="msg" id="msg">Loading…</div></div>
+<script>
+{
+const $=s=>document.querySelector(s);
+const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+let prof=null;try{prof=JSON.parse(localStorage.getItem('ph.profile')||'null')}catch(e){}
+const KIND={open:'App opens',signup:'Sign-ups',course:'Course loads',round_start:'Rounds started',round_end:'Rounds finished',glance:'Glance mode',shot:'Shots tracked',invite:'Invites sent',join:'Joined a group',map_edit:'Hole map edits',map_reset:'Hole resets',feedback:'Feedback sent',tip:'Tip button taps',ghin:'GHIN copies',share:'Shared a card',north:'North-up toggles',pin:'Pin moved'};
+const fmtD=t=>t?new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'}):'–';
+const ago=t=>{if(!t)return '–';const m=(Date.now()-t)/60000;if(m<60)return Math.max(1,Math.round(m))+'m ago';if(m<1440)return Math.round(m/60)+'h ago';return Math.round(m/1440)+'d ago'};
+const tp=v=>v==null?'–':v===0?'E':(v>0?'+':'')+v;
+async function post(path,b){const r=await fetch('/api/'+path,{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...b,id:prof&&prof.id,token:prof&&prof.token}),cache:'no-store'});const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||('HTTP '+r.status));return j}
+async function load(){
+  if(!prof||!prof.id){$('#app').innerHTML='<div class="msg">Open Pin High on this phone and sign in with your profile first, then come back here.<br><br><a class="btn" href="/">Open Pin High</a></div>';return}
+  let d,fb;try{[d,fb]=await Promise.all([post('admin',{}),post('feedback/list',{})])}catch(e){$('#app').innerHTML=`<div class="msg">${esc(e.message==='Not allowed'?'This dashboard is only for the Pin High owner.':e.message)}<br><br><a class="btn" href="/">Back to Pin High</a></div>`;return}
+  render(d,fb.items)}
+function render(d,fbItems){
+  const a=d.act||{},r=d.rounds||{};const today=Math.floor((Date.now()-5*3600e3)/864e5);
+  const days=[];for(let k=29;k>=0;k--){const day=today-k;const row=(d.daily||[]).find(x=>x.day===day)||{users:0,rounds:0};days.push({day,...row})}
+  const maxU=Math.max(1,...days.map(x=>x.users)),maxR=Math.max(1,...days.map(x=>x.rounds));
+  const dayLabel=day=>new Date(day*864e5+5*3600e3+12*3600e3).toLocaleDateString(undefined,{month:'numeric',day:'numeric'});
+  const crs=(d.courses||[]);const loads=Object.fromEntries((d.opens||[]).map(x=>[x.course,x]));
+  const allCourses=[...crs.map(c=>({...c,loads:loads[c.course]?loads[c.course].loads:0})),...(d.opens||[]).filter(o=>!crs.some(c=>c.course===o.course)).map(o=>({course:o.course,name:o.name,rounds:0,golfers:o.golfers,loads:o.loads}))];
+  const feat=(d.features||[]).filter(f=>KIND[f.kind]);const maxF=Math.max(1,...feat.map(f=>f.n));
+  const hs=(d.platform||[]).reduce((m,p)=>(m[p.homescreen?'home':'web']=p.devices,m),{});const plat=(hs.home||0)+(hs.web||0);
+  const openFb=fbItems.filter(x=>!x.done).length;
+  $('#app').innerHTML=`
+  <div class="top"><div class="grow"><p class="sub">Pin High admin · updated ${new Date(d.at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})}</p>
+    <h1>${a.d7||0} golfer${a.d7===1?'':'s'} used Pin High this week</h1>
+    <p class="sub">${a.d1||0} today · ${r.d7||0} round${r.d7===1?'':'s'} finished this week · ${openFb} open feedback</p></div>
+    <button class="btn" id="rf">Refresh</button><a class="btn y" href="/">Back to the app</a></div>
+  <div class="kpis">
+    <div class="kpi"><b>${a.d1||0}</b><span>Active today</span></div>
+    <div class="kpi"><b>${a.d7||0}</b><span>Active 7 days</span></div>
+    <div class="kpi"><b>${a.d30||0}</b><span>Active 30 days</span></div>
+    <div class="kpi"><b>${a.ever||0}</b><span>Devices ever</span></div>
+    <div class="kpi"><b>${d.profiles||0}</b><span>Profiles${d.newProfiles?` · <em>+${d.newProfiles} this week</em>`:''}</span></div>
+    <div class="kpi"><b>${r.total||0}</b><span>Rounds finished · ${r.full18||0} full 18</span></div>
+    <div class="kpi"><b>${(d.groups&&d.groups.n)||0}</b><span>Group rounds${d.groups&&d.groups.size?' · avg '+(+d.groups.size).toFixed(1)+' players':''}</span></div>
+    <div class="kpi"><b>${plat?Math.round((hs.home||0)/plat*100)+'%':'–'}</b><span>On home screen</span></div>
+  </div>
+  <h2>Last 30 days<small>golfers per day, rounds marked</small></h2>
+  <div class="panel"><div class="strip">${days.map((x,k)=>`<div class="col" title="${dayLabel(x.day)}: ${x.users} golfers, ${x.rounds} rounds">${x.users?`<span class="v">${x.users}</span>`:''}<div class="bar" style="height:${(x.users/maxU*100).toFixed(1)}%"></div>${x.rounds?`<span class="rd" style="bottom:calc(${(x.rounds/maxR*88).toFixed(1)}% - 4px)" title="${x.rounds} rounds"></span>`:''}<i>${k%5===0||k===29?dayLabel(x.day):''}</i></div>`).join('')}</div>
+    <div class="legend"><span>Golfers active</span><span class="w">Rounds finished (scaled)</span></div></div>
+  <div class="grid2">
+   <section><h2>Courses<small>by rounds played</small></h2><div class="panel scroll">${allCourses.length?`<table><thead><tr><th>Course</th><th class="n">Rounds</th><th class="n">Golfers</th><th class="n">Avg 18</th><th class="n">To par / 18</th><th class="n">Loads</th></tr></thead><tbody>${allCourses.map(c=>`<tr><td>${esc(c.name||c.course)}</td><td class="n">${c.rounds}</td><td class="n">${c.golfers}</td><td class="n">${c.avg18??'–'}</td><td class="n">${tp(c.toPar18)}</td><td class="n">${c.loads||0}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">No courses played yet.</p>'}</div></section>
+   <section><h2>How people use it<small>last 30 days</small></h2><div class="panel">${feat.length?feat.map(f=>`<div class="hb"><span>${esc(KIND[f.kind])}</span><div class="t"><b style="width:${(f.n/maxF*100).toFixed(1)}%"></b></div><span class="x">${f.n} · ${f.users} ${f.users===1?'person':'people'}</span></div>`).join(''):'<p class="empty">No activity yet.</p>'}
+     <p class="sub" style="margin-top:12px">Home screen ${hs.home||0} · browser ${hs.web||0}${(d.versions||[]).length?' · versions: '+(d.versions||[]).map(v=>'v'+esc(v.v)+' ('+v.devices+')').join(', '):''}</p></div></section>
+  </div>
+  <h2>Recent rounds<small>${(d.recent||[]).length} most recent</small></h2>
+  <div class="panel scroll">${(d.recent||[]).length?`<table><thead><tr><th>When</th><th>Golfer</th><th>Course</th><th class="n">Score</th><th class="n">To par</th><th class="n">Holes</th><th class="n">Putts</th><th class="n">Group</th><th class="n">Minutes</th></tr></thead><tbody>${d.recent.map(x=>{let v={};try{v=JSON.parse(x.data||'{}')}catch(e){}return `<tr><td>${ago(x.at)}</td><td>${esc(x.name||'No profile')}</td><td>${esc(v.n||x.course)}${v.tee?' <span class="mutetxt">'+esc(v.tee)+'</span>':''}</td><td class="n">${v.score??'–'}</td><td class="n">${tp(v.toPar)}</td><td class="n">${v.holes??'–'}</td><td class="n">${v.putts||'–'}</td><td class="n">${v.players>1?v.players:'solo'}</td><td class="n">${v.mins??'–'}</td></tr>`}).join('')}</tbody></table>`:'<p class="empty">No finished rounds yet. They appear here when someone ends a round or comes back to the app the next day.</p>'}</div>
+  <h2>Golfers<small>${(d.players||[]).length} profiles, most recent first</small></h2>
+  <div class="panel scroll">${(d.players||[]).length?`<table><thead><tr><th>Name</th><th class="n">Hcp</th><th class="n">Rounds</th><th class="n">Avg 18</th><th class="n">Best 18</th><th class="n">Opens</th><th>Last seen</th><th>Joined</th></tr></thead><tbody>${d.players.map(p=>`<tr><td>${esc(p.name)}</td><td class="n">${p.hcp??'–'}</td><td class="n">${p.rounds}</td><td class="n">${p.avg18??'–'}</td><td class="n">${p.best18??'–'}</td><td class="n">${p.opens}</td><td>${ago(p.last)}</td><td>${fmtD(p.created)}</td></tr>`).join('')}</tbody></table>`:'<p class="empty">No profiles yet.</p>'}</div>
+  <h2>Feedback<small>${openFb} open</small></h2>
+  <div class="panel" id="fbp">${fbHtml(fbItems)}</div>`;
+  $('#rf').onclick=load;
+  $('#fbp').addEventListener('click',async e=>{const b=e.target.closest('[data-done]');if(!b)return;b.disabled=true;try{const r=await post('feedback/list',{done:+b.dataset.done});$('#fbp').innerHTML=fbHtml(r.items)}catch(x){b.disabled=false}})}
+function fbHtml(items){if(!items.length)return '<p class="empty">No feedback yet.</p>';return items.map(it=>{let c={};try{c=JSON.parse(it.context||'{}')}catch(e){}
+  return `<div class="fb ${it.done?'done':''}"><span class="tag ${it.kind==='bug'?'bug':'idea'}">${it.kind==='bug'?'Bug':'Idea'}</span><b>${esc(it.name||'Anonymous')}</b> <small>· ${ago(it.created)}</small><p>${esc(it.text)}</p><small>${esc([c.course,c.hole&&('hole '+c.hole),c.tee,c.standalone?'home screen':'browser',c.v&&('v'+c.v)].filter(Boolean).join(' · '))}</small>${it.done?'':` <button class="btn" style="height:32px;margin-left:8px" data-done="${it.id}">Mark done</button>`}</div>`}).join('')}
+load();
+}
+</script>
+</body>
+</html>
