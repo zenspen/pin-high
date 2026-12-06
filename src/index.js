@@ -296,7 +296,7 @@ export default {
         if (p === '/api/round' && m === 'POST') return await createRound(req, env);
         if (p === '/api/feedback' && m === 'POST') return await postFeedback(req, env);
         if (p === '/api/feedback/list' && m === 'POST') return await listFeedback(req, env);
-        if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/osm$/)) && m === 'GET') return await courseOSM(env, x[1], url);
+        if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/osm$/)) && m === 'GET') { try { return await courseOSM(env, x[1], url); } catch (e) { return json({ elements: [], error: 'Course download failed', detail: String((e && e.message) || e).slice(0, 300) }); } }
         if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/osm$/)) && m === 'POST') return await putOSM(req, env, x[1]);
         if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/data$/))) {
           if (m === 'GET') return await getCourse(env, x[1]);
