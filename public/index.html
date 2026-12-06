@@ -147,6 +147,9 @@ table.sc{border-collapse:collapse;width:100%;font-size:15px}
 .plans{display:grid;gap:8px}.plan{text-align:left;padding:12px 14px;border-radius:14px;border:1.5px solid var(--line);background:rgba(255,255,255,.04);color:var(--ink);min-width:0}.plan.best{border-color:var(--flag)}
 .plan .pt{display:flex;align-items:center;gap:8px;justify-content:space-between}.plan .pt b{font-size:16px}.sug{font:700 11px Inter,sans-serif;color:#000;background:var(--flag);border-radius:999px;padding:3px 8px}
 .plan .pc{margin:6px 0 4px;font-size:15px}.plan .pc b{color:var(--flag)}.plan small{color:var(--mute);font-size:12.5px}
+.pv-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-4px 0 12px}.favb{flex:none;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink);font:600 13px Inter,sans-serif}.favb.on{border-color:var(--flag);color:var(--flag)}
+.stars{color:#3a4a40;letter-spacing:1px;font-size:16px}.stars i{font-style:normal}.stars .on{color:var(--flag)}.stars .half{background:linear-gradient(90deg,var(--flag) 50%,#3a4a40 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
+.rate{display:flex;gap:2px}.rate button{background:none;border:0;padding:4px 3px;font-size:24px;line-height:1;color:#3a4a40}.rate button.on{color:var(--flag)}
 .mhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .mhead b{font:700 28px "Barlow Condensed"}
 .mhead button{font-weight:700;color:var(--flag);padding:8px}
@@ -346,7 +349,7 @@ textarea{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rgba(2
 /* ---------- utilities ---------- */
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const BK_KEYS=['settings','history','shots','recent'];let bkT=0;function backupSoon(){clearTimeout(bkT);bkT=setTimeout(()=>backupNow(),5000)}
+const BK_KEYS=['settings','history','shots','recent','favs','myRatings'];let bkT=0;function backupSoon(){clearTimeout(bkT);bkT=setTimeout(()=>backupNow(),5000)}
 const LS={get(k,d){try{const v=localStorage.getItem('ph.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('ph.'+k,JSON.stringify(v))}catch(e){}if(BK_KEYS.includes(k))backupSoon()},del(k){try{localStorage.removeItem('ph.'+k)}catch(e){}}};
 function fetchT(url,opt={},ms=12000){const ac=new AbortController();const t=setTimeout(()=>ac.abort(),ms);return fetch(url,{...opt,signal:ac.signal}).finally(()=>clearTimeout(t))}
 let toastT=null;
@@ -1104,10 +1107,10 @@ function restoreBackup(j){const b=j.backup||{};clearTimeout(bkT);
   const byId={};[...(b.history||[]),...LS.get('history',[])].forEach(r=>{if(r&&r.id&&!byId[r.id])byId[r.id]=r});
   localStorage.setItem('ph.history',JSON.stringify(Object.values(byId).sort((a,c)=>(c.start||0)-(a.start||0)).slice(0,60)));
   const seen=new Set(),sh=[...(b.shots||[]),...LS.get('shots',[])].filter(x=>{const k=x.t+'|'+x.y;if(seen.has(k))return false;seen.add(k);return true}).sort((a,c)=>a.t-c.t).slice(-600);
-  localStorage.setItem('ph.shots',JSON.stringify(sh));if(b.recent)localStorage.setItem('ph.recent',JSON.stringify(b.recent));
+  localStorage.setItem('ph.shots',JSON.stringify(sh));if(b.recent)localStorage.setItem('ph.recent',JSON.stringify(b.recent));if(b.favs)localStorage.setItem('ph.favs',JSON.stringify(b.favs));if(b.myRatings)localStorage.setItem('ph.myRatings',JSON.stringify(b.myRatings));
   const r=LS.get('round',null);if(r&&!r.code&&r.pids){r.pids[0]='me';r.players[0]=j.name;localStorage.setItem('ph.round',JSON.stringify(r))}
   localStorage.setItem('ph.profile',JSON.stringify({id:j.id,token:j.token,name:j.name,hcp:j.hcp,code:j.code,pinSet:true}));localStorage.setItem('ph.intro','1')}
-let bkLast='';async function backupNow(force){if(!PROF||!PROF.id)return;const data={v:1,at:Date.now(),settings:S,history:LS.get('history',[]),shots:shotLog,recent:LS.get('recent',[])};
+let bkLast='';async function backupNow(force){if(!PROF||!PROF.id)return;const data={v:1,at:Date.now(),settings:S,history:LS.get('history',[]),shots:shotLog,recent:LS.get('recent',[]),favs:favs(),myRatings:LS.get('myRatings',{})};
   const sig=JSON.stringify([data.settings,data.history,data.shots,data.recent]);if(!force&&sig===bkLast)return;
   try{const j=await api('profile/backup',{data});bkLast=sig;if(j.code&&PROF.code!==j.code){PROF.code=j.code;LS.set('profile',PROF)}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&bkT){clearTimeout(bkT);bkT=0;backupNow()}});
@@ -1191,11 +1194,12 @@ function showSummary(r,fromHistory){if(!r)return;const st=recStats(r),skinsTxt=(
    <p class="sub">${esc(r.courseName)}${r.tee?' · '+esc(r.tee)+' tees':''} · ${new Date(r.start).toLocaleDateString(undefined,{weekday:'short',month:'short',day:'numeric'})}</p>
    <div class="stats"><div class="stat"><b>${st.tot||'–'}</b><span>${st.holes?tpTxt(st.tp)+' · '+st.holes+' holes':'Score'}</span></div><div class="stat"><b>${st.pc?st.putts:'–'}</b><span>Putts</span></div><div class="stat"><b>${st.fw?st.fh+'/'+st.fw:'–'}</b><span>Fairways</span></div><div class="stat"><b>${st.pc?st.gir+'/'+st.pc:'–'}</b><span>Greens</span></div><div class="stat"><b>${st.birdies}</b><span>Birdies or better</span></div><div class="stat"><b>${st.pars}</b><span>Pars</span></div></div>
    ${r.game&&GAMES[r.game.type]?`<h3>${esc(computeGame(r).name)}</h3>${gameBox(r)}`:(skinsTxt?`<p class="sub" style="margin-top:8px">Skins: ${skinsTxt}</p>`:'')}
+   ${r.course?`<div class="box" style="margin-top:12px"><div class="row" id="smRate"><div class="grow">Rate ${esc(r.courseName)}<small>Helps other golfers pick courses</small></div>${rateStars(r.course)}</div></div>`:''}
    <h3>Post to GHIN</h3><p class="sub">GHIN doesn't let outside apps post scores, so this copies your hole-by-hole card and opens GHIN, where you post it as usual.${r.posted?' <b>Marked as posted.</b>':''}</p>
    <pre style="background:rgba(255,255,255,.06);border-radius:12px;padding:12px;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;margin:0 0 10px">${esc(ghinText(r))}</pre>
    <div class="acts"><button class="btn" id="smShare">Share score</button><a class="btn primary" id="smGhin" href="https://www.ghin.com/login" target="_blank" rel="noopener">Copy &amp; open GHIN</a></div>
    ${fromHistory?`<div class="acts"><button class="btn" id="smPosted">${r.posted?'Mark not posted':'Mark as posted'}</button><button class="btn red" id="smDel">Delete</button></div>`:''}${sup}`,m=>{
-    const txt=ghinText(r);
+    const txt=ghinText(r);const sr=m.querySelector('#smRate');if(sr)bindRate(sr,r.course);
     m.querySelector('#smGhin').addEventListener('click',()=>{track('ghin');try{navigator.clipboard.writeText(txt)}catch(e){}setPosted(r.id,true)});
     m.querySelector('#smShare').onclick=async()=>{track('share');try{if(navigator.share)await navigator.share({text:txt+'\n\nTracked with Pin High · '+location.origin});else{await navigator.clipboard.writeText(txt);toast('Copied')}}catch(e){}};
     const pb=m.querySelector('#smPosted');if(pb)pb.onclick=()=>{setPosted(r.id,!r.posted);closeModal()};
@@ -1323,6 +1327,7 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 /* ---------- what's new ---------- */
 const CHANGES=[
+ {v:'43',d:'Dec 6, 2026',t:'Favorites and course previews',i:['Tap any course to preview it first: yardage and rating/slope for every tee, Pin High golfer star ratings, how often it\'s been played, and your own rounds there. Then tap Play','Star your favorite courses and they sit at the top of the course list','Rate a course after your round, 1 to 5 stars']},
  {v:'42',d:'Dec 6, 2026',t:'Fresh starts',i:['Open a course and never score? After 30 minutes away, Pin High clears it and opens to the course list','Rounds with scores are kept and saved to Past rounds, same as before']},
  {v:'41',d:'Dec 6, 2026',t:'Plan the hole',i:['Tap Plan on the Play screen to see a few ways to play the hole from where you stand: max distance, your favorite wedge in, two easy clubs, or a safer club off the tee','Plans use your bag, the wind and the hazards, and flag anything that brings a bunker or water into play','Pick one and the target drops on the map, with the club for every shot after it','With a target set, the card now shows the club for the next shot too']},
  {v:'38',d:'Dec 6, 2026',t:'Scorecards for any course',i:['Load a course outside Charlotte and its scorecard fills in automatically: par, hole handicaps, every tee set\'s yardages, plus course rating and slope','That means tee-set mapping, net games and the handicap estimate now work on thousands of US courses']},
@@ -1496,16 +1501,46 @@ function renderPicker(){const P=me.pos;const list=PRESETS.map(p=>({p,d:P?dist(P,
   const live=C&&!DEMO&&round&&roundHas(round)&&!round.demo&&round.course===C.key,thru=live?round.scores[0].filter(v=>v!=null).length:0;
   $('#presetList').innerHTML=(live?`<button class="course" id="pkBack" style="border-color:var(--flag)"><b>Continue your round</b><small>${esc(C.name)} · ${thru} hole${thru===1?'':'s'} scored · on hole ${H().n}</small></button>`:'')+(newbie?`<button class="course" id="pkDemo" style="border-color:var(--flag)"><b>Not at the course yet? Try a demo hole</b><small>Walk a real hole with live yardages, wind and glance mode. Takes a minute.</small></button>`:'')+`<form class="sform" id="codeF"><input id="codeQ" placeholder="Got a round code from a friend?" autocapitalize="characters" autocomplete="off"><button>Join</button></form>
    <button class="course town-btn" id="pkTown"><b><span class="live-dot off"></span>Pin High Charlotte</b><small id="pkTownS">See who's playing around town</small></button>
+   ${favs().length?`<h3 style="margin:18px 0 8px;font-size:13px;color:var(--mute)">★ Your favorites</h3>`+favs().map(f=>{const dd=P&&f.center?dist(P,f.center):null;return `<button class="course" data-fav="${esc(f.key)}"><span class="dist">${dd!=null?(dd/1609.34).toFixed(dd<16000?1:0)+' mi':''}</span><b>${esc(f.name)}</b><small>${esc(f.city||'')}</small></button>`}).join(''):''}
    <h3 style="margin:18px 0 8px;font-size:13px;color:var(--mute)">Charlotte courses${P?' · nearest first':''}</h3>`+
    list.map(({p,d},k)=>`<button class="course ${k===0?'hero':''}" data-pre="${p.key}"><span class="dist">${d!=null?(d/1609.34).toFixed(d<16000?1:0)+' mi':''}</span><b>${esc(p.name)}</b><small>${esc(p.city)}</small></button>`).join('')+recentHtml()+(newbie?'':'<p class="sub" style="text-align:center;margin:16px 0 4px">Away from the course? Pick any course to scout it in Preview, or <a href="#" id="pkDemoL" style="color:var(--flag)">try the demo hole</a>.</p>');
-  $$('#presetList [data-pre]').forEach(b=>b.onclick=()=>{const p=PRESETS.find(x=>x.key===b.dataset.pre);loadCourse({key:p.key,name:p.name,center:p.center,preset:p})});
-  $$('#presetList [data-rec]').forEach(b=>b.onclick=()=>{const c=LS.get('course.'+b.dataset.rec,null);if(c)setCourse(c)});
+  $$('#presetList [data-pre]').forEach(b=>b.onclick=()=>openCoursePreview(metaFor(b.dataset.pre)));$$('#presetList [data-fav]').forEach(b=>b.onclick=()=>openCoursePreview(metaFor(b.dataset.fav)));
+  $$('#presetList [data-rec]').forEach(b=>b.onclick=()=>openCoursePreview(metaFor(b.dataset.rec)));
   $('#codeF').onsubmit=e=>{e.preventDefault();const v=$('#codeQ').value.trim();if(v)joinRound(v)};$('#pkTown').onclick=openTown;townLine();getComm().then(townLine);
   if(P&&list[0]&&list[0].d<3000){const n=list[0].p;prefetchCourse({key:n.key,name:n.name,center:n.center,preset:n})}
   const bk=$('#pkBack');if(bk)bk.onclick=()=>{$('#picker').hidden=true;pickerAway=false;frame(true)};const dm=$('#pkDemo');if(dm)dm.onclick=()=>startDemo();const dl=$('#pkDemoL');if(dl)dl.onclick=e=>{e.preventDefault();startDemo()}}
+/* ---------- favorites + course preview: tap a course to see it, Play to load it ---------- */
+const favs=()=>LS.get('favs',[]);const isFav=k=>favs().some(f=>f.key===k);
+function toggleFav(meta){let f=favs();if(isFav(meta.key))f=f.filter(x=>x.key!==meta.key);else{f.unshift({key:meta.key,name:meta.name,center:meta.center,bb:meta.bb||null,city:meta.city||(meta.preset&&meta.preset.city)||''});track('fav',{c:meta.key})}LS.set('favs',f.slice(0,30));return isFav(meta.key)}
+function metaFor(key,fallback){const p=PRESETS.find(x=>x.key===key);if(p)return {key:p.key,name:p.name,center:p.center,preset:p,city:p.city};const f=favs().find(x=>x.key===key);const c=LS.get('course.'+key,null);
+  return {key,name:(fallback&&fallback.name)||(f&&f.name)||(c&&c.name)||'Golf course',center:(fallback&&fallback.center)||(f&&f.center)||(c&&c.center),bb:(fallback&&fallback.bb)||(f&&f.bb)||(c&&c.bb)||null,city:(fallback&&fallback.sub)||(f&&f.city)||''}}
+const starsHtml=(v,cls='')=>`<span class="stars ${cls}">${[1,2,3,4,5].map(i=>`<i class="${v>=i-.25?'on':v>=i-.75?'half':''}">★</i>`).join('')}</span>`;
+async function cardFor(meta){if(meta.preset){const p=meta.preset;return {par:p.par,hcp:p.hcp,tees:p.tees,cr:p.cr||{}}}const c=LS.get('course.'+meta.key,null);if(c&&c.sc&&c.tees)return {par:c.holes.map(h=>h.par),tees:c.tees,cr:c.cr||{}};
+  try{const j=await (await fetchT('/api/scorecard?key='+encodeURIComponent(meta.key),{},8000)).json();if(j.card)return j.card;if(j.known)return null;const k=await findCard({name:meta.name,center:meta.center});fetchT('/api/scorecard',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:meta.key,card:k})},8000).catch(()=>{});return k}catch(e){return null}}
+function openCoursePreview(meta){track('preview',{c:meta.key});const d=me.pos&&meta.center?dist(me.pos,meta.center)/1609.34:null;const mine=LS.get('history',[]).filter(r=>r.course===meta.key);
+  const myBest=mine.map(r=>recStats(r)).filter(s=>s.holes>=18).map(s=>s.tot);const live=round&&C&&C.key===meta.key&&anyScores(round);
+  modal(`<div class="mhead"><b>${esc(meta.name)}</b><button data-x>Close</button></div>
+   <div class="pv-top"><div class="sub" style="margin:0">${esc(meta.city||'')}${d!=null?`${meta.city?' · ':''}${d<10?d.toFixed(1):Math.round(d)} mi away`:''}</div><button class="favb ${isFav(meta.key)?'on':''}" id="pvFav" aria-label="Favorite">${isFav(meta.key)?'★ Favorite':'☆ Favorite'}</button></div>
+   <div class="box pv-rate" id="pvRate"><div class="row"><span class="grow mutetxt">Loading golfer ratings…</span></div></div>
+   <h3>Tees</h3><div class="box" id="pvTees"><div class="row"><span class="grow mutetxt">Loading the scorecard…</span></div></div>
+   ${mine.length?`<h3>You here</h3><div class="box"><div class="row"><div class="grow">${mine.length} round${mine.length>1?'s':''}<small>Last ${new Date(mine[0].start).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</small></div>${myBest.length?`<b class="num" style="font-size:24px">${Math.min(...myBest)}</b><span class="mutetxt" style="margin-left:6px">best</span>`:''}</div></div>`:''}
+   <div class="acts" style="margin-top:14px;grid-template-columns:1fr"><button class="btn primary" id="pvPlay">${live?'Continue your round':d!=null&&d>5?'Open course':'Play'}</button></div>
+   ${d!=null&&d>5?'<p class="sub" style="text-align:center;margin-top:8px;font-size:13px">You\'re away from the course, so it opens in Preview to scout it.</p>':''}`,m=>{
+    m.querySelector('#pvPlay').onclick=()=>{closeModal();if(live){$('#picker').hidden=true;pickerAway=false;frame(true);return}loadCourse(meta.preset?{key:meta.key,name:meta.name,center:meta.center,preset:meta.preset}:{key:meta.key,name:meta.name,center:meta.center,bb:meta.bb});if(!meta.preset){const rc=LS.get('recent',[]).filter(k=>k!==meta.key);rc.unshift(meta.key);LS.set('recent',rc.slice(0,8))}};
+    m.querySelector('#pvFav').onclick=e=>{const on=toggleFav(meta);e.currentTarget.classList.toggle('on',on);e.currentTarget.textContent=on?'★ Favorite':'☆ Favorite';toast(on?'Added to your favorites':'Removed from favorites');if(!$('#picker').hidden)renderPicker()};
+    cardFor(meta).then(k=>{const el=m.querySelector('#pvTees');if(!el)return;if(!k||!k.tees||!Object.keys(k.tees).length){el.innerHTML=`<div class="row"><span class="grow mutetxt">${k&&k.par?'Par '+k.par.reduce((a,b)=>a+b,0)+' · no tee yardages yet':'No scorecard on file. Holes map themselves when you play.'}</span></div>`;return}
+      const par=k.par.reduce((a,b)=>a+b,0);el.innerHTML=Object.entries(k.tees).map(([t,y])=>{const cr=k.cr&&k.cr[t];return `<div class="row"><div class="grow"><b>${esc(t)}</b>${cr?`<small>Rating ${cr[0]} · slope ${cr[1]}</small>`:''}</div><b class="num" style="font-size:22px">${y.reduce((a,b)=>a+b,0).toLocaleString()}</b><span class="mutetxt" style="margin-left:6px;width:2.4em">yds</span></div>`}).join('')+`<div class="row"><span class="grow mutetxt">Par ${par} · ${k.par.length} holes</span></div>`});
+    fetchT('/api/course/'+encodeURIComponent(meta.key)+'/info',{},8000).then(r=>r.json()).then(i=>{const el=m.querySelector('#pvRate');if(!el)return;
+      el.innerHTML=`<div class="row"><div class="grow">${i.rating?`${starsHtml(i.rating)} <b style="margin-left:6px">${i.rating.toFixed(1)}</b><small>${i.ratings} Pin High golfer rating${i.ratings>1?'s':''}</small>`:`<b>No ratings yet</b><small>${mine.length?'Rate it below':'Golfers rate courses after their round'}</small>`}</div></div>
+       ${i.rounds?`<div class="row"><div class="grow">Played ${i.rounds} time${i.rounds>1?'s':''} on Pin High<small>${i.golfers} golfer${i.golfers>1?'s':''}${i.avg18?' · average 18-hole score '+Math.round(i.avg18):''}</small></div></div>`:''}
+       ${mine.length?`<div class="row"><span class="grow">Your rating</span>${rateStars(meta.key)}</div>`:''}`;bindRate(el,meta.key)}).catch(()=>{const el=m.querySelector('#pvRate');if(el)el.innerHTML='<div class="row"><span class="grow mutetxt">Ratings unavailable offline</span></div>'})})}
+function rateStars(key){const my=(LS.get('myRatings',{})||{})[key]||0;return `<span class="rate" data-rk="${esc(key)}">${[1,2,3,4,5].map(i=>`<button data-st="${i}" class="${my>=i?'on':''}" aria-label="${i} star${i>1?'s':''}">★</button>`).join('')}</span>`}
+function bindRate(el,key){el.querySelectorAll(`[data-rk] [data-st]`).forEach(b=>b.onclick=async()=>{const st=+b.dataset.st;const mr=LS.get('myRatings',{})||{};mr[key]=st;LS.set('myRatings',mr);
+  b.parentNode.querySelectorAll('[data-st]').forEach(x=>x.classList.toggle('on',+x.dataset.st<=st));track('rate',{c:key,s:st});
+  try{await api('course/'+encodeURIComponent(key)+'/rate',{stars:st,dev:DEV});toast('Thanks for rating')}catch(e){toast('Could not save your rating. Try again later.')}})}
 function recentHtml(){const ks=LS.get('recent',[]).filter(k=>!PRESETS.some(p=>p.key===k));return ks.map(k=>{const c=LS.get('course.'+k,null);return c?`<button class="course" data-rec="${esc(k)}"><b>${esc(c.name)}</b><small>Played before · saved offline</small></button>`:''}).join('')}
 function resultList(items){$('#results').innerHTML=items.length?items.map((r,i)=>`<button class="course" data-r="${i}"><b>${esc(r.name)}</b><small>${esc(r.sub||'')}</small></button>`).join(''):'<p class="sub">No courses found.</p>';
-  $$('#results [data-r]').forEach(b=>b.onclick=()=>{const r=items[+b.dataset.r];const lib=libFor(r.name,r.center);if(lib){loadCourse({key:lib.key,name:lib.name,center:lib.center,preset:lib});return}loadCourse({key:r.key,name:r.name,center:r.center,bb:r.bb});const rc=LS.get('recent',[]).filter(k=>k!==r.key);rc.unshift(r.key);LS.set('recent',rc.slice(0,8))})}
+  $$('#results [data-r]').forEach(b=>b.onclick=()=>{const r=items[+b.dataset.r];const lib=PRESETS.find(p=>p.key===r.key)||libFor(r.name,r.center);if(lib){openCoursePreview(metaFor(lib.key));return}openCoursePreview(metaFor(r.key,r))})}
 $('#nearBtn').onclick=()=>{loading(true,'Finding courses near you…');navigator.geolocation.getCurrentPosition(async p=>{const c=[p.coords.latitude,p.coords.longitude];
   try{const j=await overpass(`[out:json][timeout:25];(way["leisure"="golf_course"](around:15000,${c[0]},${c[1]});relation["leisure"="golf_course"](around:15000,${c[0]},${c[1]}););out tags bb;`);
     const items=(j.elements||[]).filter(e=>e.bounds&&e.tags&&e.tags.name).map(e=>({...e,center:{lat:(e.bounds.minlat+e.bounds.maxlat)/2,lon:(e.bounds.minlon+e.bounds.maxlon)/2}})).map(e=>({key:'osm-'+e.type[0]+e.id,name:e.tags.name,center:[e.center.lat,e.center.lon],bb:e.bounds?[e.bounds.minlat,e.bounds.minlon,e.bounds.maxlat,e.bounds.maxlon]:null,d:dist(c,[e.center.lat,e.center.lon])})).sort((a,b)=>a.d-b.d).slice(0,15);
@@ -1531,7 +1566,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='42';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='43';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&!DEMO&&!anyScores(round)&&idleFor()>EMPTY_IDLE){LS.del('last');newRound(true);hi=0;round.hole=0;saveRound();choosePlay()}
   else if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});

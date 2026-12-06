@@ -234,7 +234,7 @@ async function putOSM(req, env, key) {
 }
 
 // ---- Usage analytics: phones batch small events; the owner reads them in the admin dashboard ----
-const EV_KINDS = new Set(['open', 'signup', 'course', 'round_start', 'round_end', 'glance', 'shot', 'invite', 'join', 'map_edit', 'map_reset', 'feedback', 'tip', 'ghin', 'share', 'north', 'pin', 'radio', 'editor', 'demo', 'demo_exit', 'demo_skip_tour', 'signin', 'pin_set', 'whatsnew', 'community', 'game_set', 'wolf_pick', 'scorecard']);
+const EV_KINDS = new Set(['open', 'signup', 'course', 'round_start', 'round_end', 'glance', 'shot', 'invite', 'join', 'map_edit', 'map_reset', 'feedback', 'tip', 'ghin', 'share', 'north', 'pin', 'radio', 'editor', 'demo', 'demo_exit', 'demo_skip_tour', 'signin', 'pin_set', 'whatsnew', 'community', 'game_set', 'wolf_pick', 'scorecard', 'preview', 'fav', 'rate', 'plan']);
 async function postEvents(req, env) {
   let b = await body(req); if (!b) { try { b = JSON.parse(await req.text()); } catch { } }
   if (!b || !Array.isArray(b.ev)) return json({ error: 'Bad request' }, 400);
@@ -297,6 +297,21 @@ async function scorecard(req, env, url) {
   if (!row) return json({ card: null, known: false });
   if (!row.data && Date.now() - row.updated > 7 * 864e5) return json({ card: null, known: false });
   return json({ card: row.data ? JSON.parse(row.data) : null, known: true });
+}
+
+// ---- Course preview: Pin High play stats and golfer star ratings (numbers only, nothing to moderate) ----
+async function courseInfo(env, key) {
+  const [r, rt] = await Promise.all([
+    env.DB.prepare(`SELECT count(*) AS n, count(DISTINCT coalesce(profile, dev)) AS g, round(avg(CASE WHEN json_extract(data,'$.holes') >= 18 THEN json_extract(data,'$.score') END), 1) AS avg18,
+      min(CASE WHEN json_extract(data,'$.holes') >= 18 THEN json_extract(data,'$.score') END) AS best18, max(at) AS last FROM events WHERE kind = 'round_end' AND course = ?`).bind(key).first(),
+    env.DB.prepare('SELECT round(avg(stars), 1) AS a, count(*) AS n FROM course_ratings WHERE course = ?').bind(key).first()]);
+  return json({ rounds: r.n || 0, golfers: r.g || 0, avg18: r.avg18, best18: r.best18, last: r.last, rating: rt.n ? rt.a : null, ratings: rt.n || 0 });
+}
+async function rateCourse(req, env, key) {
+  const b = await body(req); const stars = num(b && b.stars, 1, 5); if (!stars || !Number.isInteger(stars)) return json({ error: 'Stars 1 to 5' }, 400);
+  const me = await auth(env, b); const rater = me ? me.id : (b.dev ? 'd:' + clip(b.dev, 40) : null); if (!rater) return json({ error: 'Who is rating?' }, 400);
+  await env.DB.prepare('INSERT INTO course_ratings (course, rater, stars, updated) VALUES (?, ?, ?, ?) ON CONFLICT(course, rater) DO UPDATE SET stars = excluded.stars, updated = excluded.updated').bind(key, rater, stars, Date.now()).run();
+  return courseInfo(env, key);
 }
 
 // ---- Community: Charlotte-wide numbers only, no names, nothing to moderate ----
@@ -466,6 +481,8 @@ export default {
         if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/osm$/)) && m === 'GET' && url.searchParams.get('warm') === '1') { const k = x[1]; ctx.waitUntil(courseOSM(env, k, url).catch(() => { })); return json({ warming: k }); }
         if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/osm$/)) && m === 'GET') { try { return await courseOSM(env, x[1], url); } catch (e) { return json({ elements: [], error: 'Course download failed', detail: String((e && e.message) || e).slice(0, 300) }); } }
         if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/osm$/)) && m === 'POST') return await putOSM(req, env, x[1]);
+        if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/info$/)) && m === 'GET') return await courseInfo(env, x[1]);
+        if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/rate$/)) && m === 'POST') return await rateCourse(req, env, x[1]);
         if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/data$/))) {
           if (m === 'GET') return await getCourse(env, x[1]);
           if (m === 'POST') return await putCourse(req, env, x[1]);
