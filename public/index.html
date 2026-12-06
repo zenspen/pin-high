@@ -160,6 +160,18 @@ table.sc{border-collapse:collapse;width:100%;font-size:15px}
 .sform{display:flex;gap:8px;margin:14px 0 10px}
 .sform button{flex:none;padding:0 16px;border-radius:10px;background:var(--ink);color:#0a130e;font-weight:700}
 .fine{font-size:12px;color:#7f8f85;margin-top:24px}
+#dl{position:fixed;z-index:1100;inset:0;display:grid;place-items:center;background:rgba(5,10,7,.82);padding:0 max(18px,env(safe-area-inset-left,0px))}
+.dlc{width:min(420px,100%);background:#101c15;border:1px solid var(--line);border-radius:22px;padding:22px 20px 18px}
+.dlt{font:700 28px/1.05 "Barlow Condensed",sans-serif;margin-bottom:4px}
+.dls{color:var(--mute);font-size:14px;min-height:20px}
+.trk{position:relative;height:34px;margin:20px 4px 14px;border-radius:999px;background:#1d5a33;box-shadow:inset 0 2px 6px rgba(0,0,0,.35)}
+.trk .fill{position:absolute;left:0;top:0;bottom:0;width:6%;border-radius:999px;background:linear-gradient(90deg,#2a7a47,#3a9a5c);transition:width .5s ease}
+.trk .cup{position:absolute;right:10px;top:50%;width:16px;height:9px;margin-top:-2px;border-radius:50%;background:#0a1a10}
+.trk .cup i{position:absolute;left:7px;bottom:4px;width:2px;height:30px;background:#e9efe9}
+.trk .cup b{position:absolute;left:9px;bottom:22px;border-left:15px solid var(--flag);border-top:6px solid transparent;border-bottom:6px solid transparent}
+.trk .ball{position:absolute;top:50%;left:6%;width:18px;height:18px;margin:-9px 0 0 -9px;border-radius:50%;background:radial-gradient(circle at 35% 30%,#fff,#dfe5df 60%,#b9c2bb);box-shadow:0 2px 3px rgba(0,0,0,.4);transition:left .5s ease,transform .5s ease}
+.dlq{font:600 16px/1.35 Inter,sans-serif;min-height:44px;transition:opacity .35s}
+.dlf{font-size:12.5px;color:var(--mute);margin-top:8px}
 #load{position:fixed;z-index:1100;inset:0;display:grid;place-items:center;background:rgba(5,10,7,.72)}
 #load div{background:#101c15;border:1px solid var(--line);border-radius:18px;padding:18px 22px;font-weight:600;display:flex;gap:12px;align-items:center;max-width:80vw}
 .spin{width:20px;height:20px;border:3px solid rgba(255,255,255,.2);border-top-color:var(--flag);border-radius:50%;animation:sp 0.8s linear infinite;flex:none}
@@ -266,6 +278,9 @@ textarea{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rgba(2
   <p class="fine">Course maps © OpenStreetMap contributors (ODbL). Imagery © Esri, Maxar, Earthstar Geographics. Elevation: USGS 3DEP, Open-Meteo. Weather: Open-Meteo.</p>
 </div>
 <div id="modal" class="modal" hidden></div>
+<div id="dl" hidden><div class="dlc"><div class="dlt" id="dlName"></div><div class="dls" id="dlStage">Finding the course…</div>
+  <div class="trk"><div class="fill" id="dlFill"></div><div class="cup"><i></i><b></b></div><div class="ball" id="dlBall"></div></div>
+  <div class="dlq" id="dlQuip">Get some putts in, bud.</div><div class="dlf">First time only. After this it opens instantly, for you and everyone else.</div></div></div>
 <div id="load" hidden><div><span class="spin"></span><span id="loadTxt">Loading…</span></div></div>
 <div id="toast" hidden></div>
 <div id="glance" hidden><div id="gBody"></div><div id="gWind" hidden><svg viewBox="0 0 56 56" width="58" height="58" aria-hidden="true"><circle cx="28" cy="28" r="25" fill="none" stroke="#1f1f1f" stroke-width="1.5"/><path d="M28 5.5l2.6 4.2h-5.2z" fill="#3a3a3a"/><g id="gwRot"><path id="gwFlag" d="M28 25.6Q39 22.6 50 28Q39 33.4 28 30.4Z" fill="#9a7c14"/></g><circle cx="28" cy="28" r="2.3" fill="#5a5a5a"/></svg><span id="gwTxt"></span></div><div id="gFoot"></div><div id="gDial" aria-label="Score dial"><svg viewBox="0 0 190 190"><g id="gdRing"></g></svg></div></div>
@@ -333,7 +348,7 @@ const U=()=>S.units==='yd'?YD:1, fmt=m=>m==null||!isFinite(m)?'–':String(Math.
 
 /* ---------- course loading ---------- */
 const OVERPASS=['https://overpass-api.de/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://overpass.private.coffee/api/interpreter'];
-async function overpass(q){let last;for(const u of OVERPASS){try{const r=await fetchT(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}},30000);if(r.ok)return await r.json();last=new Error('HTTP '+r.status)}catch(e){last=e}}throw last||new Error('map servers busy')}
+async function overpass(q,onBytes){let last;for(const u of OVERPASS){try{const r=await fetchT(u,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}},30000);if(r.ok){if(!onBytes||!r.body||!r.body.getReader)return await r.json();const rd=r.body.getReader(),dec=new TextDecoder();let txt='',n=0;for(;;){const {done,value}=await rd.read();if(done)break;n+=value.length;txt+=dec.decode(value,{stream:true});onBytes(n)}return JSON.parse(txt+dec.decode())}last=new Error('HTTP '+r.status)}catch(e){last=e}}throw last||new Error('map servers busy')}
 const gpt=g=>Array.isArray(g)?g:[g.lat,g.lon];
 function geomOf(el){if(el.type==='way'&&el.geometry)return el.geometry.map(gpt);if(el.type==='relation'&&el.members){let best=null;for(const m of el.members){if(m.role!=='inner'&&m.geometry){const g=m.geometry.map(gpt);if(!best||g.length>best.length)best=g}}return best}return null}
 function buildCourse(els,meta){
@@ -352,33 +367,44 @@ function buildCourse(els,meta){
     if(o){const end=o.line[o.line.length-1];let gp=greens.find(g=>inPoly(end,g));if(!gp){let bd=45;for(const g of greens){const d=dist(end,centroid(g));if(d<bd){bd=d;gp=g}}}h.gp=gp||null;h.gc=gp?centroid(gp):end}
     holes.push(h)}
   return {key:meta.key,name:meta.name,center:meta.center,bb:meta.bb,holes,greens,hz,teeBoxes:tb,tees:pr?pr.tees:null,approx:pr?pr.approx||[]:[],osmHoles:refs.length,fetched:Date.now()}}
+const inflight={};
+function getCourse(meta,fresh){if(inflight[meta.key])return inflight[meta.key];const job={subs:new Set(),last:null};
+  const pr=(stage,pct)=>{job.last=[stage,pct];job.subs.forEach(f=>f(stage,pct))};
+  job.p=fetchCourse(meta,fresh,pr).then(c=>{LS.set('course.'+meta.key,c);return c}).finally(()=>{delete inflight[meta.key]});inflight[meta.key]=job;return job}
+function prefetchCourse(meta){if(!meta||LS.get('course.'+meta.key,null)||inflight[meta.key])return;getCourse(meta).p.catch(()=>{})}
+const QUIPS=['Get some putts in, bud.','Stretch those hammies.','Check you’ve got a ball marker.','Grab a water. Or a beer.','Counting every bunker so you can avoid them.','Mapping the water you’ll find anyway.','Re-grip, re-tie, re-think that 3-wood.','Tee time in T-minus a few seconds.','First time only. Promise.'];
+const dlUI={t:0,q:0,start(name){$('#dlName').textContent=name;$('#dl').hidden=false;this.set('Checking the clubhouse…',4);this.q=Math.floor(Math.random()*QUIPS.length);$('#dlQuip').textContent=QUIPS[this.q];clearInterval(this.t);
+    this.t=setInterval(()=>{const el=$('#dlQuip');el.style.opacity=0;setTimeout(()=>{this.q=(this.q+1)%QUIPS.length;el.textContent=QUIPS[this.q];el.style.opacity=1},350)},3800)},
+  set(stage,pct){$('#dlStage').textContent=stage;const v=Math.max(4,Math.min(97,pct));$('#dlFill').style.width=v+'%';const b=$('#dlBall');b.style.left=v+'%';b.style.transform='rotate('+(v*9)+'deg)'},
+  end(ok){clearInterval(this.t);if(ok){this.set('Ready. Go get ’em.',100);setTimeout(()=>{$('#dl').hidden=true},380)}else $('#dl').hidden=true}};
 async function loadCourse(meta,{force}={}){
   const cached=LS.get('course.'+meta.key,null);
   if(cached&&!force){setCourse(cached);refreshCourse(meta,true);return}
-  loading(true,'Downloading '+meta.name+'… first time only');
-  try{const c=await fetchCourse(meta,!!force);LS.set('course.'+meta.key,c);setCourse(c)}
-  catch(e){if(meta.preset){const c=buildCourse([],{...meta,bb:null});setCourse(c);toast('Map data unavailable. Use the pencil to map holes.')}else toast('Could not load that course. Try again.')}
-  loading(false)}
+  const job=getCourse(meta,!!force);dlUI.start(meta.name);const f=(st,pc)=>dlUI.set(st,pc);job.subs.add(f);if(job.last)f(...job.last);let ok=false;
+  try{const c=await job.p;ok=true;setCourse(c)}
+  catch(e){if(meta.preset){const c=buildCourse([],{...meta,bb:null});setCourse(c);toast('The course map servers are busy. Tap "I\'m on the tee" on each hole, or try Setup → Reload map data in a bit.',null,null,7000)}else toast('Could not load that course. Try again.')}
+  job.subs.delete(f);dlUI.end(ok)}
 async function refreshCourse(meta,quiet,force){if(!force&&Date.now()-(C&&C.fetched||0)<7*864e5)return;try{const c=await fetchCourse(meta);if(C&&C.key===meta.key&&C.greens.length>c.greens.length)return;LS.set('course.'+meta.key,c);if(C&&C.key===meta.key){setCourse(c,true)}}catch(e){if(!quiet)toast('Refresh failed')}}
 // Course outlines: the shared cache first (instant), then the phone downloads from the public map and fills the cache for everyone, then the server as a last resort
-async function fetchCourse(meta,fresh){
+async function fetchCourse(meta,fresh,pr=()=>{}){
   const q=new URLSearchParams();if(meta.center){q.set('lat',meta.center[0]);q.set('lon',meta.center[1])}if(meta.bb)q.set('bb',meta.bb.join(','));
   if(meta.preset&&meta.preset.match)q.set('m',meta.preset.match.source);if(meta.name)q.set('name',meta.name);
   const viaServer=async extra=>{const r=await fetchT('/api/course/'+encodeURIComponent(meta.key)+'/osm?'+q+extra,{cache:'no-store'},extra?60000:10000);if(!r.ok)return null;const d=await r.json();
     return d&&Array.isArray(d.elements)&&d.elements.length?buildCourse(d.elements,{...meta,name:meta.preset?meta.name:(d.name||meta.name),bb:d.bb||meta.bb}):null};
-  if(!fresh){try{const c=await viaServer('&cache=1');if(c)return c}catch(e){}}
-  try{return await fetchCourseOSM(meta)}catch(e){}
-  const c=await viaServer('&fresh=1').catch(()=>null);if(c)return c;throw new Error('Course map unavailable')}
-async function fetchCourseOSM(meta){
-  let bb=meta.bb,name=meta.name;const c=meta.center;
+  pr('Checking the clubhouse…',6);
+  if(!fresh){try{const c=await viaServer('&cache=1');if(c){pr('Unpacking the course…',96);return c}}catch(e){}}
+  try{return await fetchCourseOSM(meta,pr)}catch(e){}
+  pr('Trying another map server…',60);const c=await viaServer('&fresh=1').catch(()=>null);if(c)return c;throw new Error('Course map unavailable')}
+async function fetchCourseOSM(meta,pr=()=>{}){
+  let bb=meta.bb,name=meta.name;const c=meta.center;pr('Finding the course on the map…',14);
   if(!bb){try{const j=await overpass(`[out:json][timeout:25];(way["leisure"="golf_course"](around:1500,${c[0]},${c[1]});relation["leisure"="golf_course"](around:1500,${c[0]},${c[1]}););out tags bb;`);
       const els=(j.elements||[]).filter(e=>e.bounds).map(e=>({...e,center:{lat:(e.bounds.minlat+e.bounds.maxlat)/2,lon:(e.bounds.minlon+e.bounds.maxlon)/2}}));let pick=meta.preset&&meta.preset.match?els.find(e=>meta.preset.match.test((e.tags&&e.tags.name)||'')):null;
       if(!pick)pick=els.sort((a,b)=>dist(c,[a.center.lat,a.center.lon])-dist(c,[b.center.lat,b.center.lon]))[0];
       if(pick){bb=[pick.bounds.minlat,pick.bounds.minlon,pick.bounds.maxlat,pick.bounds.maxlon];if(!meta.preset&&pick.tags&&pick.tags.name)name=pick.tags.name}}catch(e){}
     if(!bb)bb=[c[0]-.009,c[1]-.011,c[0]+.009,c[1]+.011]}
-  const p=.0012,b=`${bb[0]-p},${bb[1]-p},${bb[2]+p},${bb[3]+p}`;
-  const j=await overpass(`[out:json][timeout:45];(way["golf"](${b});relation["golf"](${b});node["golf"="tee"](${b});way["natural"="water"](${b});relation["natural"="water"](${b}););out geom;`);
-  const els=j.elements||[];if(els.length&&PROF&&PROF.id)api('course/'+encodeURIComponent(meta.key)+'/osm',{elements:els,bb,name}).catch(()=>{});
+  const p=.0012,b=`${bb[0]-p},${bb[1]-p},${bb[2]+p},${bb[3]+p}`;pr('Downloading greens, tees and bunkers…',24);
+  const j=await overpass(`[out:json][timeout:45];(way["golf"](${b});relation["golf"](${b});node["golf"="tee"](${b});way["natural"="water"](${b});relation["natural"="water"](${b}););out geom;`,n=>pr('Downloading greens and bunkers · '+(n/1048576).toFixed(n<1048576?2:1)+' MB',24+66*(1-Math.exp(-n/450000))));
+  pr('Building your holes…',95);const els=j.elements||[];if(els.length&&PROF&&PROF.id)api('course/'+encodeURIComponent(meta.key)+'/osm',{elements:els,bb,name}).catch(()=>{});
   return buildCourse(els,{...meta,name,bb})}
 function setCourse(c,silent){C=c;OV=LS.get('over.'+c.key,{});hzCache={};LS.set('last',c.key);const am=autoMap();
   teeC={};if(c.tees){const tb=S.teeBy||(S.teeBy={});let t=tb[c.key];if(!t||!c.tees[t]){const ks=Object.keys(c.tees),hc=PROF&&PROF.hcp;t=c.tees[S.tee]&&!S.teeBy[c.key]&&c.key==='hlj'?S.tee:(ks[Math.min(ks.length-1,hc==null?1:hc<6?0:hc<16?1:2)]||ks[0]);tb[c.key]=t}S.tee=t;saveS()}
@@ -990,6 +1016,7 @@ function renderPicker(){const P=me.pos;const list=PRESETS.map(p=>({p,d:P?dist(P,
   $$('#presetList [data-pre]').forEach(b=>b.onclick=()=>{const p=PRESETS.find(x=>x.key===b.dataset.pre);loadCourse({key:p.key,name:p.name,center:p.center,preset:p})});
   $$('#presetList [data-rec]').forEach(b=>b.onclick=()=>{const c=LS.get('course.'+b.dataset.rec,null);if(c)setCourse(c)});
   $('#codeF').onsubmit=e=>{e.preventDefault();const v=$('#codeQ').value.trim();if(v)joinRound(v)};
+  if(P&&list[0]&&list[0].d<3000){const n=list[0].p;prefetchCourse({key:n.key,name:n.name,center:n.center,preset:n})}
   const bk=$('#pkBack');if(bk)bk.onclick=()=>{$('#picker').hidden=true;frame(true)}}
 function recentHtml(){const ks=LS.get('recent',[]).filter(k=>!PRESETS.some(p=>p.key===k));return ks.map(k=>{const c=LS.get('course.'+k,null);return c?`<button class="course" data-rec="${esc(k)}"><b>${esc(c.name)}</b><small>Played before · saved offline</small></button>`:''}).join('')}
 function resultList(items){$('#results').innerHTML=items.length?items.map((r,i)=>`<button class="course" data-r="${i}"><b>${esc(r.name)}</b><small>${esc(r.sub||'')}</small></button>`).join(''):'<p class="sub">No courses found.</p>';
@@ -1005,7 +1032,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='20';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='21';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
