@@ -182,6 +182,7 @@ async function courseOSM(env, key, url) {
   const fresh = url.searchParams.get('fresh') === '1';
   const row = await env.DB.prepare('SELECT name, bb, data, updated FROM osm WHERE key = ?').bind(key).first();
   if (row && !fresh && Date.now() - row.updated < 30 * 864e5) return new Response(`{"name":${JSON.stringify(row.name)},"bb":${row.bb},"elements":${row.data}}`, { headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
+  if (url.searchParams.get('cache') === '1') return json({ elements: [], cached: false });
   const lat = num(url.searchParams.get('lat'), -90, 90), lon = num(url.searchParams.get('lon'), -180, 180);
   let bb = (url.searchParams.get('bb') || '').split(',').map(Number); if (bb.length !== 4 || bb.some(x => !Number.isFinite(x))) bb = null;
   let name = clip(url.searchParams.get('name'), 120);
@@ -297,18 +298,6 @@ export default {
         let x;
         if ((x = p.match(/^\/api\/profile\/([\w-]{8,64})\/stats$/)) && m === 'GET') return await stats(env, x[1]);
         if (p === '/api/round' && m === 'POST') return await createRound(req, env);
-        if (p === '/api/diag' && m === 'GET') {
-          const out = [];
-          const pick = url.searchParams.get('i');
-          for (const u of (pick != null ? [OVERPASS[+pick] || OVERPASS[0]] : OVERPASS)) {
-            const t0 = Date.now();
-            try { const ac = new AbortController(); const tt = setTimeout(() => ac.abort(), 7000);
-              const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent('[out:json][timeout:10];node(35.17,-80.92,35.171,-80.919);out ids 1;'), headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'PinHigh/1.0 (golf GPS; pin-high.workbench-co.workers.dev)' }, signal: ac.signal });
-              clearTimeout(tt); const t = await r.text(); out.push({ u, status: r.status, ms: Date.now() - t0, body: t.replace(/\s+/g, ' ').slice(0, 160) });
-            } catch (e) { out.push({ u, error: String(e && e.message || e), ms: Date.now() - t0 }); }
-          }
-          return json(out);
-        }
         if (p === '/api/feedback' && m === 'POST') return await postFeedback(req, env);
         if (p === '/api/feedback/list' && m === 'POST') return await listFeedback(req, env);
         if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/osm$/)) && m === 'GET' && url.searchParams.get('warm') === '1') { const k = x[1]; ctx.waitUntil(courseOSM(env, k, url).catch(() => { })); return json({ warming: k }); }

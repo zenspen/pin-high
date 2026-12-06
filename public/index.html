@@ -346,12 +346,15 @@ async function loadCourse(meta,{force}={}){
   catch(e){if(meta.preset){const c=buildCourse([],{...meta,bb:null});setCourse(c);toast('Map data unavailable. Use the pencil to map holes.')}else toast('Could not load that course. Try again.')}
   loading(false)}
 async function refreshCourse(meta,quiet,force){if(!force&&Date.now()-(C&&C.fetched||0)<7*864e5)return;try{const c=await fetchCourse(meta);if(C&&C.key===meta.key&&C.greens.length>c.greens.length)return;LS.set('course.'+meta.key,c);if(C&&C.key===meta.key){setCourse(c,true)}}catch(e){if(!quiet)toast('Refresh failed')}}
+// Course outlines: the shared cache first (instant), then the phone downloads from the public map and fills the cache for everyone, then the server as a last resort
 async function fetchCourse(meta,fresh){
   const q=new URLSearchParams();if(meta.center){q.set('lat',meta.center[0]);q.set('lon',meta.center[1])}if(meta.bb)q.set('bb',meta.bb.join(','));
-  if(meta.preset&&meta.preset.match)q.set('m',meta.preset.match.source);if(meta.name)q.set('name',meta.name);if(fresh)q.set('fresh','1');
-  try{const r=await fetchT('/api/course/'+encodeURIComponent(meta.key)+'/osm?'+q,{cache:'no-store'},70000);
-    if(r.ok){const d=await r.json();if(d&&Array.isArray(d.elements)&&d.elements.length)return buildCourse(d.elements,{...meta,name:meta.preset?meta.name:(d.name||meta.name),bb:d.bb||meta.bb})}}catch(e){}
-  return fetchCourseOSM(meta)}
+  if(meta.preset&&meta.preset.match)q.set('m',meta.preset.match.source);if(meta.name)q.set('name',meta.name);
+  const viaServer=async extra=>{const r=await fetchT('/api/course/'+encodeURIComponent(meta.key)+'/osm?'+q+extra,{cache:'no-store'},extra?60000:10000);if(!r.ok)return null;const d=await r.json();
+    return d&&Array.isArray(d.elements)&&d.elements.length?buildCourse(d.elements,{...meta,name:meta.preset?meta.name:(d.name||meta.name),bb:d.bb||meta.bb}):null};
+  if(!fresh){try{const c=await viaServer('&cache=1');if(c)return c}catch(e){}}
+  try{return await fetchCourseOSM(meta)}catch(e){}
+  const c=await viaServer('&fresh=1').catch(()=>null);if(c)return c;throw new Error('Course map unavailable')}
 async function fetchCourseOSM(meta){
   let bb=meta.bb,name=meta.name;const c=meta.center;
   if(!bb){try{const j=await overpass(`[out:json][timeout:25];(way["leisure"="golf_course"](around:1500,${c[0]},${c[1]});relation["leisure"="golf_course"](around:1500,${c[0]},${c[1]}););out tags bb;`);
@@ -937,7 +940,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='14';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='15';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
 window.addEventListener('resize',()=>{map&&map.invalidateSize();render()});
