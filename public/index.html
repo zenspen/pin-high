@@ -460,9 +460,21 @@ async function fetchCourseOSM(meta,pr=()=>{}){
   pr('Building your holes…',95);const els=j.elements||[];if(els.length&&PROF&&PROF.id)api('course/'+encodeURIComponent(meta.key)+'/osm',{elements:els,bb,name}).catch(()=>{});
   return buildCourse(els,{...meta,name,bb})}
 /* scorecards for courses outside the built-in library: par, hole handicaps, tee yardages, rating and slope */
-async function loadScorecard(c){if(!c||PRESETS.some(p=>p.key===c.key)||c.scTried&&Date.now()-c.scTried<7*864e5)return;c.scTried=Date.now();
-  try{const ct=c.center||[];const r=await fetchT(`/api/scorecard?key=${encodeURIComponent(c.key)}&name=${encodeURIComponent(c.name)}${ct.length?`&lat=${ct[0]}&lon=${ct[1]}`:''}`,{},20000);const j=await r.json();
-    const k=j&&j.card;if(C!==c){LS.set('course.'+c.key,c);return}if(!k||!k.par||!k.par.length){LS.set('course.'+c.key,c);return}applyCard(c,k)}catch(e){}}
+const OGA='https://api.opengolfapi.org';
+async function ogaJ(path){const r=await fetchT(OGA+path,{headers:{accept:'application/json'}},12000);if(!r.ok)throw new Error('oga '+r.status);return r.json()}
+function ogaCard(d){const hs=(d.holes_data||[]).slice().sort((a,b)=>a.number-b.number);if(hs.length<9)return null;const par=hs.map(h=>+h.par||4),hcp=hs.map(h=>+h.handicap_index||null);
+  const byK=new Map();(d.tees||[]).forEach(t=>{const k=String(t.tee_key||'').split('-')[0];if(!k)return;const cur=byK.get(k);if(!cur||(cur.gender!=='Male'&&t.gender==='Male'))byK.set(k,t)});
+  const ts=[];byK.forEach((t,k)=>{const y=hs.map(h=>h.yardages&&+h.yardages[k]);if(y.some(v=>!v))return;ts.push({name:String(t.tee_name||t.tee_color||k).trim(),y,cr:t.course_rating&&t.slope?[+t.course_rating,+t.slope]:null})});
+  ts.sort((a,b)=>b.y.reduce((s,v)=>s+v,0)-a.y.reduce((s,v)=>s+v,0));const out={src:'OpenGolfAPI',id:d.id,name:d.name||d.course_name,par,hcp:hcp.every(Boolean)?hcp:null,tees:{},cr:{}};
+  ts.forEach(t=>{let n=/^[ivx]+$/i.test(t.name)?t.name.toUpperCase():t.name.replace(/\b\w/g,c=>c.toUpperCase());while(out.tees[n])n+=' ';out.tees[n]=t.y;if(t.cr)out.cr[n]=t.cr});return out}
+async function findCard(c){const ct=c.center,near=x=>ct?dist(ct,[+x.latitude,+x.longitude]):0;const simple=c.name.replace(/\b(golf|country|club|course|links|resort|g\.?c\.?|c\.?c\.?)\b/gi,' ').replace(/[^\w ]/g,' ').replace(/\s+/g,' ').trim();
+  let pick=null;for(const q of [c.name,simple]){if(pick||!q)continue;try{const j=await ogaJ('/v1/courses/search?q='+encodeURIComponent(q));const cs=(j.courses||[]).filter(x=>x.latitude!=null&&(!ct||near(x)<5000)).sort((a,b)=>near(a)-near(b));if(cs.length)pick=cs[0]}catch(e){}}
+  if(!pick&&ct){try{const j=await ogaJ(`/api/v1/courses/search?lat=${ct[0]}&lng=${ct[1]}&radius_mi=2`);const cs=(j.courses||[]).filter(x=>x.latitude!=null&&near(x)<2500).sort((a,b)=>near(a)-near(b));if(cs.length)pick=cs[0]}catch(e){}}
+  if(!pick)return null;const d=await ogaJ('/api/v1/courses/'+encodeURIComponent(pick.id));return ogaCard(d.course||d)}
+async function loadScorecard(c){if(!c||PRESETS.some(p=>p.key===c.key)||c.scTry&&Date.now()-c.scTry<7*864e5)return;c.scTry=Date.now();
+  let k=null;try{const j=await (await fetchT('/api/scorecard?key='+encodeURIComponent(c.key),{},10000)).json();k=j.card;
+    if(!k&&!j.known){try{k=await findCard(c)}catch(e){k=null}fetchT('/api/scorecard',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:c.key,card:k})},10000).catch(()=>{})}}catch(e){}
+  if(!k||!k.par||!k.par.length||C!==c){LS.set('course.'+c.key,c);if(k&&k.par&&C!==c){}return}applyCard(c,k)}
 function applyCard(c,k){const n=k.par.length;if(n>c.holes.length+9&&c.osmHoles)return;
   for(let i=0;i<n;i++){if(!c.holes[i])c.holes[i]={n:i+1,par:4,hcp:null,line:null,tee:null,gc:null,gp:null};c.holes[i].par=k.par[i];if(k.hcp)c.holes[i].hcp=k.hcp[i]}
   if(c.holes.length>n&&!c.osmHoles)c.holes.length=n;
@@ -1457,7 +1469,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='38';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='39';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});

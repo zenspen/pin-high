@@ -274,52 +274,29 @@ async function adminSummary(req, env) {
   return json({ at: now, act, profiles: prof.n, newProfiles: newProf.n, rounds, groups, daily, courses, opens, features, players, recent, platform, feedbackOpen: fbOpen.n, versions, referrers });
 }
 
-// ---- Scorecards for any course: OpenGolfAPI (ODbL), looked up once per course and cached ----
-const OGA = 'https://api.opengolfapi.org';
-let ogaTrace = null;
-async function ogaGet(path) {
-  const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 12000);
-  try { const r = await fetch(OGA + path, { headers: { accept: 'application/json', 'user-agent': 'PinHigh/1.0 (golf GPS; pin-high.workbench-co.workers.dev)' }, signal: ac.signal });
-    const txt = await r.text(); if (ogaTrace) ogaTrace.push({ path, status: r.status, body: txt.slice(0, 600) }); if (!r.ok) return null; return JSON.parse(txt); }
-  catch (e) { if (ogaTrace) ogaTrace.push({ path, err: String(e) }); return null; } finally { clearTimeout(t); }
-}
-const simpler = n => n.replace(/\b(golf|country|club|course|links|resort|g\.?c\.?|c\.?c\.?|& ?)\b/gi, ' ').replace(/[^\w ]/g, ' ').replace(/\s+/g, ' ').trim();
-function normCard(d) {
-  const hs = (d.holes_data || []).slice().sort((a, b) => a.number - b.number); if (hs.length < 9) return null;
-  const par = hs.map(h => +h.par || 4), hcp = hs.map(h => +h.handicap_index || null);
-  const byKey = new Map();
-  for (const t of d.tees || []) { const k = String(t.tee_key || '').split('-')[0]; if (!k) continue; const cur = byKey.get(k); if (!cur || (cur.gender !== 'Male' && t.gender === 'Male')) byKey.set(k, t); }
-  const tees = [];
-  for (const [k, t] of byKey) { const y = hs.map(h => h.yardages && +h.yardages[k]); if (y.some(v => !v)) continue; tees.push({ name: String(t.tee_name || t.tee_color || k).trim(), y, cr: t.course_rating && t.slope ? [+t.course_rating, +t.slope] : null }); }
-  tees.sort((a, b) => b.y.reduce((s, v) => s + v, 0) - a.y.reduce((s, v) => s + v, 0));
-  const out = { src: 'OpenGolfAPI', id: d.id, name: d.name || d.course_name, par, hcp: hcp.every(Boolean) ? hcp : null, tees: {}, cr: {} };
-  for (const t of tees) { let n = t.name.length <= 3 && /^[ivx]+$/i.test(t.name) ? t.name.toUpperCase() : t.name.replace(/\b\w/g, c => c.toUpperCase()); while (out.tees[n]) n += ' '; out.tees[n] = t.y; if (t.cr) out.cr[n] = t.cr; }
+// ---- Scorecards for any course: phones look them up on OpenGolfAPI (ODbL) and share the result here, so each course is fetched once ----
+function cleanCard(c) {
+  if (!c || !Array.isArray(c.par) || c.par.length < 9 || c.par.length > 36 || !c.par.every(v => Number.isInteger(v) && v >= 3 && v <= 6)) return null;
+  const n = c.par.length, out = { src: 'OpenGolfAPI', id: clip(c.id, 60), name: clip(c.name, 120), par: c.par, hcp: null, tees: {}, cr: {} };
+  if (Array.isArray(c.hcp) && c.hcp.length === n && c.hcp.every(v => Number.isInteger(v) && v >= 1 && v <= 36)) out.hcp = c.hcp;
+  for (const [k, y] of Object.entries(c.tees || {}).slice(0, 16)) { if (!Array.isArray(y) || y.length !== n || !y.every(v => Number.isFinite(v) && v > 40 && v < 800)) continue; const nm = clip(k, 30); out.tees[nm] = y.map(Math.round);
+    const r = c.cr && c.cr[k]; if (Array.isArray(r) && r[0] > 50 && r[0] < 85 && r[1] >= 55 && r[1] <= 155) out.cr[nm] = [+r[0], +r[1]]; }
   return out;
 }
-async function scorecard(env, url) {
-  const key = clip(url.searchParams.get('key'), 60), name = clip(url.searchParams.get('name'), 120);
-  const lat = num(url.searchParams.get('lat'), -90, 90), lon = num(url.searchParams.get('lon'), -180, 180);
-  if (!key || !name) return json({ error: 'key and name needed' }, 400);
+async function scorecard(req, env, url) {
+  if (req.method === 'POST') {
+    const b = await body(req); const key = clip(b && b.key, 60); const card = cleanCard(b && b.card);
+    if (!key) return json({ error: 'Bad request' }, 400);
+    const row = await env.DB.prepare('SELECT data FROM scorecards WHERE key = ?').bind(key).first();
+    if (row && row.data && !card) return json({ ok: true, kept: true });
+    await env.DB.prepare('INSERT INTO scorecards (key, data, updated) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data, updated = excluded.updated WHERE scorecards.data IS NULL OR excluded.data IS NOT NULL').bind(key, card ? JSON.stringify(card) : null, Date.now()).run();
+    return json({ ok: true });
+  }
+  const key = clip(url.searchParams.get('key'), 60); if (!key) return json({ error: 'key needed' }, 400);
   const row = await env.DB.prepare('SELECT data, updated FROM scorecards WHERE key = ?').bind(key).first();
-  const dbg = url.searchParams.get('debug') === '1'; ogaTrace = dbg ? [] : null;
-  if (!dbg && row && Date.now() - row.updated < (row.data ? 60 : 7) * 864e5) return json({ card: row.data ? JSON.parse(row.data) : null, cached: true });
-  const near = c => lat == null || lon == null ? 0 : meters([lat, lon], [+c.latitude, +c.longitude]);
-  let pick = null;
-  for (const q of [name, simpler(name)]) {
-    if (!q || pick) continue;
-    const j = await ogaGet('/v1/courses/search?q=' + encodeURIComponent(q));
-    const cs = ((j && j.courses) || []).filter(c => c.latitude != null).map(c => ({ c, d: near(c) })).filter(x => lat == null || x.d < 5000).sort((a, b) => a.d - b.d);
-    if (cs.length) pick = cs[0].c;
-  }
-  if (!pick && lat != null) {
-    const j = await ogaGet(`/api/v1/courses/search?lat=${lat}&lng=${lon}&radius_mi=2`);
-    const cs = ((j && j.courses) || []).filter(c => c.latitude != null).map(c => ({ c, d: near(c) })).filter(x => x.d < 2500).sort((a, b) => a.d - b.d);
-    if (cs.length) pick = cs[0].c;
-  }
-  let card = null;
-  if (pick) { const d = await ogaGet('/api/v1/courses/' + encodeURIComponent(pick.id)); if (d) card = normCard(d.course || d); }
-  await env.DB.prepare('INSERT INTO scorecards (key, data, updated) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data, updated = excluded.updated').bind(key, card ? JSON.stringify(card) : null, Date.now()).run();
-  return json(dbg ? { card, trace: ogaTrace } : { card });
+  if (!row) return json({ card: null, known: false });
+  if (!row.data && Date.now() - row.updated > 7 * 864e5) return json({ card: null, known: false });
+  return json({ card: row.data ? JSON.parse(row.data) : null, known: true });
 }
 
 // ---- Community: Charlotte-wide numbers only, no names, nothing to moderate ----
@@ -482,7 +459,7 @@ export default {
         if (p === '/api/profile/backup' && m === 'POST') return await saveBackup(req, env);
         if (p === '/api/signin' && m === 'POST') return await signIn(req, env);
         if (p === '/api/community' && m === 'GET') return await community(env, url);
-        if (p === '/api/scorecard' && m === 'GET') return await scorecard(env, url);
+        if (p === '/api/scorecard' && (m === 'GET' || m === 'POST')) return await scorecard(req, env, url);
         if (p === '/api/admin' && m === 'POST') return await adminSummary(req, env);
         if (p === '/api/feedback' && m === 'POST') return await postFeedback(req, env);
         if (p === '/api/feedback/list' && m === 'POST') return await listFeedback(req, env);
