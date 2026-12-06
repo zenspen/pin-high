@@ -296,6 +296,17 @@ export default {
         let x;
         if ((x = p.match(/^\/api\/profile\/([\w-]{8,64})\/stats$/)) && m === 'GET') return await stats(env, x[1]);
         if (p === '/api/round' && m === 'POST') return await createRound(req, env);
+        if (p === '/api/diag' && m === 'GET') {
+          const out = [];
+          for (const u of OVERPASS) {
+            const t0 = Date.now();
+            try { const ac = new AbortController(); const tt = setTimeout(() => ac.abort(), 12000);
+              const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent('[out:json][timeout:10];node(35.17,-80.92,35.171,-80.919);out ids 1;'), headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'PinHigh/1.0 (golf GPS; pin-high.workbench-co.workers.dev)' }, signal: ac.signal });
+              clearTimeout(tt); const t = await r.text(); out.push({ u, status: r.status, ms: Date.now() - t0, body: t.replace(/\s+/g, ' ').slice(0, 160) });
+            } catch (e) { out.push({ u, error: String(e && e.message || e), ms: Date.now() - t0 }); }
+          }
+          return json(out);
+        }
         if (p === '/api/feedback' && m === 'POST') return await postFeedback(req, env);
         if (p === '/api/feedback/list' && m === 'POST') return await listFeedback(req, env);
         if ((x = p.match(/^\/api\/course\/([\w-]{1,40})\/osm$/)) && m === 'GET') { try { return await courseOSM(env, x[1], url); } catch (e) { return json({ elements: [], error: 'Course download failed', detail: String((e && e.message) || e).slice(0, 300) }); } }
