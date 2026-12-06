@@ -159,7 +159,7 @@ table.sc{border-collapse:collapse;width:100%;font-size:15px}
 .clubs button{padding:10px 14px;border-radius:12px;background:var(--glass2);border:1px solid var(--line);font-weight:700}
 .clubs button.sug{background:var(--flag);color:#141a0e}
 /* picker */
-#picker{position:fixed;z-index:1000;inset:0;background:radial-gradient(120% 70% at 50% 0%,#1b4a2c,#0a130e 60%);overflow-y:auto;padding:calc(var(--st) + 28px) max(18px,env(safe-area-inset-right,0px)) calc(var(--sb) + 30px) max(18px,env(safe-area-inset-left,0px))}
+#picker{position:fixed;z-index:650;inset:0 0 calc(56px + var(--sb)) 0;background:radial-gradient(120% 70% at 50% 0%,#1b4a2c,#0a130e 60%);overflow-y:auto;padding:calc(var(--st) + 28px) max(18px,env(safe-area-inset-right,0px)) 30px max(18px,env(safe-area-inset-left,0px))}
 #picker .wm{font:700 64px/.9 "Barlow Condensed";margin:10px 0 6px}
 #picker .wm span{color:var(--flag)}
 #picker p{color:#c4d1c8;margin:0 0 22px;max-width:30em}
@@ -1133,7 +1133,7 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 /* ---------- what's new ---------- */
 const CHANGES=[
- {v:'34',d:'Dec 6, 2026',t:'Easier to switch courses',i:['Tap the hole number on Play to jump holes or switch courses','Opening the app away from the course takes you to the course list instead of an old preview','Tap the Preview or GPS chip to see what mode you\'re in','The demo hole is always one tap away on the course list']},
+ {v:'34',d:'Dec 6, 2026',t:'Easier to switch courses',i:['Tap the hole number on Play to jump holes or switch courses','Opening the app away from the course takes you to the course list instead of an old preview','Tap the Preview or GPS chip to see what mode you\'re in','The demo hole is always one tap away on the course list','The tab bar stays on the course list, so Bag, Stats and Setup are always reachable','The course list shows Continue your round only when you\'re actually mid-round']},
  {v:'32',d:'Dec 6, 2026',t:'Map fix',i:['The line to the hole, green outline and hazard lines now stay locked to the map while you pinch-zoom or rotate with two fingers']},
  {v:'31',d:'Dec 6, 2026',t:'Easier to read in the sun',i:['Glance is brighter and higher contrast, so you can read it in full sun','A big play/pause button for your music on glance','Wind on glance is now an arrow with a wiggling tail: it points where the wind is going, and wiggles faster the harder it blows','Turn your phone sideways for a landscape glance: big number on the left, front, back, plays-like and wind on the right','Bunker and water yardages now sit off to the side with lines to the front and back edges, so they don\'t cover the fairway']},
  {v:'30',d:'Dec 6, 2026',t:'Glance, cleaned up',i:['Pause and play your Radio Paradise music right from glance','Glance is yardage-only by default. Want to score from glance? Turn on Score dial on glance in Setup','The dial now shows which hole it scores, and says not scored until you roll it']},
@@ -1259,7 +1259,8 @@ function finishEdit(){const e=editing,h=H(),h0=H0(hi);if(e.gp.length>2&&!e.snapp
 let modalOnClose=null;
 function modal(html,bind,onClose){const m=$('#modal');modalOnClose=onClose||null;m.innerHTML='<div class="mbox">'+html+'</div>';m.hidden=false;m.onclick=e=>{if(e.target===m||e.target.closest('[data-x]'))closeModal()};if(bind)bind(m)}
 function closeModal(){const m=$('#modal');m.hidden=true;m.innerHTML='';if(tab==='card')renderCard();const f=modalOnClose;modalOnClose=null;if(f)f()}
-function showTab(t){tab=t;$$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));$('#pCard').hidden=t!=='card';$('#pBag').hidden=t!=='bag';$('#pStats').hidden=t!=='stats';if(t==='stats')renderStats();$('#pSet').hidden=t!=='set';
+let pickerAway=false;
+function showTab(t){tab=t;const pk=$('#picker');if(t!=='play'){if(!pk.hidden){pickerAway=true;pk.hidden=true}}else if(pickerAway){pickerAway=false;pk.hidden=false;renderPicker()}$$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));$('#pCard').hidden=t!=='card';$('#pBag').hidden=t!=='bag';$('#pStats').hidden=t!=='stats';if(t==='stats')renderStats();$('#pSet').hidden=t!=='set';
   if(t==='card')renderCard();if(t==='bag')renderBag();if(t==='set')renderSet();if(t==='play'){render();map&&map.invalidateSize()}}
 $$('#tabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 document.addEventListener('click',e=>{const a=e.target.closest('a[href*="venmo.com"]');if(a)track('tip')});
@@ -1297,7 +1298,8 @@ function townLine(){const el=$('#pkTownS'),dt=$('#pkTown .live-dot');if(!el||!CO
   el.textContent=[nf(d.golfers)+' golfer'+(d.golfers===1?'':'s'),d.live>0?nf(d.live)+' out right now':nf(d.roundsWeek)+' round'+(d.roundsWeek===1?'':'s')+' this week'].join(' · ');if(dt)dt.classList.toggle('off',!(d.live>0))}
 function renderPicker(){const P=me.pos;const list=PRESETS.map(p=>({p,d:P?dist(P,p.center):null})).sort((a,b)=>a.d!=null&&b.d!=null?a.d-b.d:(a.p.key==='hlj'?-1:b.p.key==='hlj'?1:a.p.name.localeCompare(b.p.name)));
   const newbie=!LS.get('history',[]).length&&!(round&&roundHas(round)&&!round.demo);
-  $('#presetList').innerHTML=(C&&!DEMO?`<button class="course" id="pkBack" style="text-align:center"><b>Back to ${esc(C.name)}</b></button>`:'')+(newbie?`<button class="course" id="pkDemo" style="border-color:var(--flag)"><b>Not at the course yet? Try a demo hole</b><small>Walk a real hole with live yardages, wind and glance mode. Takes a minute.</small></button>`:'')+`<form class="sform" id="codeF"><input id="codeQ" placeholder="Got a round code from a friend?" autocapitalize="characters" autocomplete="off"><button>Join</button></form>
+  const live=C&&!DEMO&&round&&roundHas(round)&&!round.demo&&round.course===C.key,thru=live?round.scores[0].filter(v=>v!=null).length:0;
+  $('#presetList').innerHTML=(live?`<button class="course" id="pkBack" style="border-color:var(--flag)"><b>Continue your round</b><small>${esc(C.name)} · ${thru} hole${thru===1?'':'s'} scored · on hole ${H().n}</small></button>`:'')+(newbie?`<button class="course" id="pkDemo" style="border-color:var(--flag)"><b>Not at the course yet? Try a demo hole</b><small>Walk a real hole with live yardages, wind and glance mode. Takes a minute.</small></button>`:'')+`<form class="sform" id="codeF"><input id="codeQ" placeholder="Got a round code from a friend?" autocapitalize="characters" autocomplete="off"><button>Join</button></form>
    <button class="course town-btn" id="pkTown"><b><span class="live-dot off"></span>Pin High Charlotte</b><small id="pkTownS">See who's playing around town</small></button>
    <h3 style="margin:18px 0 8px;font-size:13px;color:var(--mute)">Charlotte courses${P?' · nearest first':''}</h3>`+
    list.map(({p,d},k)=>`<button class="course ${k===0?'hero':''}" data-pre="${p.key}"><span class="dist">${d!=null?(d/1609.34).toFixed(d<16000?1:0)+' mi':''}</span><b>${esc(p.name)}</b><small>${esc(p.city)}</small></button>`).join('')+recentHtml()+(newbie?'':'<p class="sub" style="text-align:center;margin:16px 0 4px">Away from the course? Pick any course to scout it in Preview, or <a href="#" id="pkDemoL" style="color:var(--flag)">try the demo hole</a>.</p>');
@@ -1305,7 +1307,7 @@ function renderPicker(){const P=me.pos;const list=PRESETS.map(p=>({p,d:P?dist(P,
   $$('#presetList [data-rec]').forEach(b=>b.onclick=()=>{const c=LS.get('course.'+b.dataset.rec,null);if(c)setCourse(c)});
   $('#codeF').onsubmit=e=>{e.preventDefault();const v=$('#codeQ').value.trim();if(v)joinRound(v)};$('#pkTown').onclick=openTown;townLine();getComm().then(townLine);
   if(P&&list[0]&&list[0].d<3000){const n=list[0].p;prefetchCourse({key:n.key,name:n.name,center:n.center,preset:n})}
-  const bk=$('#pkBack');if(bk)bk.onclick=()=>{$('#picker').hidden=true;frame(true)};const dm=$('#pkDemo');if(dm)dm.onclick=()=>startDemo();const dl=$('#pkDemoL');if(dl)dl.onclick=e=>{e.preventDefault();startDemo()}}
+  const bk=$('#pkBack');if(bk)bk.onclick=()=>{$('#picker').hidden=true;pickerAway=false;frame(true)};const dm=$('#pkDemo');if(dm)dm.onclick=()=>startDemo();const dl=$('#pkDemoL');if(dl)dl.onclick=e=>{e.preventDefault();startDemo()}}
 function recentHtml(){const ks=LS.get('recent',[]).filter(k=>!PRESETS.some(p=>p.key===k));return ks.map(k=>{const c=LS.get('course.'+k,null);return c?`<button class="course" data-rec="${esc(k)}"><b>${esc(c.name)}</b><small>Played before · saved offline</small></button>`:''}).join('')}
 function resultList(items){$('#results').innerHTML=items.length?items.map((r,i)=>`<button class="course" data-r="${i}"><b>${esc(r.name)}</b><small>${esc(r.sub||'')}</small></button>`).join(''):'<p class="sub">No courses found.</p>';
   $$('#results [data-r]').forEach(b=>b.onclick=()=>{const r=items[+b.dataset.r];const lib=libFor(r.name,r.center);if(lib){loadCourse({key:lib.key,name:lib.name,center:lib.center,preset:lib});return}loadCourse({key:r.key,name:r.name,center:r.center,bb:r.bb});const rc=LS.get('recent',[]).filter(k=>k!==r.key);rc.unshift(r.key);LS.set('recent',rc.slice(0,8))})}
@@ -1320,7 +1322,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='34';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='35';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
