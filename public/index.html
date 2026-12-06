@@ -354,8 +354,8 @@ async function fetchCourse(meta,fresh){
   return fetchCourseOSM(meta)}
 async function fetchCourseOSM(meta){
   let bb=meta.bb,name=meta.name;const c=meta.center;
-  if(!bb){try{const j=await overpass(`[out:json][timeout:25];(way["leisure"="golf_course"](around:1500,${c[0]},${c[1]});relation["leisure"="golf_course"](around:1500,${c[0]},${c[1]}););out tags bb center;`);
-      const els=(j.elements||[]).filter(e=>e.bounds);let pick=meta.preset&&meta.preset.match?els.find(e=>meta.preset.match.test((e.tags&&e.tags.name)||'')):null;
+  if(!bb){try{const j=await overpass(`[out:json][timeout:25];(way["leisure"="golf_course"](around:1500,${c[0]},${c[1]});relation["leisure"="golf_course"](around:1500,${c[0]},${c[1]}););out tags bb;`);
+      const els=(j.elements||[]).filter(e=>e.bounds).map(e=>({...e,center:{lat:(e.bounds.minlat+e.bounds.maxlat)/2,lon:(e.bounds.minlon+e.bounds.maxlon)/2}}));let pick=meta.preset&&meta.preset.match?els.find(e=>meta.preset.match.test((e.tags&&e.tags.name)||'')):null;
       if(!pick)pick=els.sort((a,b)=>dist(c,[a.center.lat,a.center.lon])-dist(c,[b.center.lat,b.center.lon]))[0];
       if(pick){bb=[pick.bounds.minlat,pick.bounds.minlon,pick.bounds.maxlat,pick.bounds.maxlon];if(!meta.preset&&pick.tags&&pick.tags.name)name=pick.tags.name}}catch(e){}
     if(!bb)bb=[c[0]-.009,c[1]-.011,c[0]+.009,c[1]+.011]}
@@ -927,8 +927,8 @@ function recentHtml(){const ks=LS.get('recent',[]).filter(k=>!PRESETS.some(p=>p.
 function resultList(items){$('#results').innerHTML=items.length?items.map((r,i)=>`<button class="course" data-r="${i}"><b>${esc(r.name)}</b><small>${esc(r.sub||'')}</small></button>`).join(''):'<p class="sub">No courses found.</p>';
   $$('#results [data-r]').forEach(b=>b.onclick=()=>{const r=items[+b.dataset.r];const lib=libFor(r.name,r.center);if(lib){loadCourse({key:lib.key,name:lib.name,center:lib.center,preset:lib});return}loadCourse({key:r.key,name:r.name,center:r.center,bb:r.bb});const rc=LS.get('recent',[]).filter(k=>k!==r.key);rc.unshift(r.key);LS.set('recent',rc.slice(0,8))})}
 $('#nearBtn').onclick=()=>{loading(true,'Finding courses near you…');navigator.geolocation.getCurrentPosition(async p=>{const c=[p.coords.latitude,p.coords.longitude];
-  try{const j=await overpass(`[out:json][timeout:25];(way["leisure"="golf_course"](around:15000,${c[0]},${c[1]});relation["leisure"="golf_course"](around:15000,${c[0]},${c[1]}););out tags bb center;`);
-    const items=(j.elements||[]).filter(e=>e.center&&e.tags&&e.tags.name).map(e=>({key:'osm-'+e.type[0]+e.id,name:e.tags.name,center:[e.center.lat,e.center.lon],bb:e.bounds?[e.bounds.minlat,e.bounds.minlon,e.bounds.maxlat,e.bounds.maxlon]:null,d:dist(c,[e.center.lat,e.center.lon])})).sort((a,b)=>a.d-b.d).slice(0,15);
+  try{const j=await overpass(`[out:json][timeout:25];(way["leisure"="golf_course"](around:15000,${c[0]},${c[1]});relation["leisure"="golf_course"](around:15000,${c[0]},${c[1]}););out tags bb;`);
+    const items=(j.elements||[]).filter(e=>e.bounds&&e.tags&&e.tags.name).map(e=>({...e,center:{lat:(e.bounds.minlat+e.bounds.maxlat)/2,lon:(e.bounds.minlon+e.bounds.maxlon)/2}})).map(e=>({key:'osm-'+e.type[0]+e.id,name:e.tags.name,center:[e.center.lat,e.center.lon],bb:e.bounds?[e.bounds.minlat,e.bounds.minlon,e.bounds.maxlat,e.bounds.maxlon]:null,d:dist(c,[e.center.lat,e.center.lon])})).sort((a,b)=>a.d-b.d).slice(0,15);
     items.forEach(i=>i.sub=(i.d/1609.34).toFixed(1)+' mi away');resultList(items)}catch(e){toast('Course search is busy. Try again.')}loading(false)},()=>{loading(false);toast('Location needed for nearby courses')},{enableHighAccuracy:false,timeout:12000})};
 $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.trim();if(!q)return;loading(true,'Searching…');
   try{const r=await fetchT('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=12&q='+encodeURIComponent(q),{headers:{'Accept-Language':'en'}},12000);const j=await r.json();
@@ -937,7 +937,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='13';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='14';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
 window.addEventListener('resize',()=>{map&&map.invalidateSize();render()});

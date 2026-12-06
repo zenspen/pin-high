@@ -187,8 +187,9 @@ async function courseOSM(env, key, url) {
   if (!bb) {
     if (lat == null || lon == null) return row ? courseOSM(env, key, new URL(url.origin)) : json({ error: 'Location needed' }, 400);
     let re = null; try { const m = clip(url.searchParams.get('m'), 80); if (m) re = new RegExp(m, 'i'); } catch { }
-    const j = await overpass(`[out:json][timeout:25];(way["leisure"="golf_course"](around:2500,${lat},${lon});relation["leisure"="golf_course"](around:2500,${lat},${lon}););out tags bb center;`);
-    const els = (j.elements || []).filter(e => e.bounds && e.center);
+    let j = { elements: [] };
+    try { j = await overpass(`[out:json][timeout:25];(way["leisure"="golf_course"](around:2500,${lat},${lon});relation["leisure"="golf_course"](around:2500,${lat},${lon}););out tags bb;`); } catch { }
+    const els = (j.elements || []).filter(e => e.bounds).map(e => ({ ...e, center: { lat: (e.bounds.minlat + e.bounds.maxlat) / 2, lon: (e.bounds.minlon + e.bounds.maxlon) / 2 } }));
     const d = e => meters([lat, lon], [e.center.lat, e.center.lon]);
     let pick = re ? els.filter(e => re.test((e.tags && e.tags.name) || '')).sort((a, b) => d(a) - d(b))[0] : null;
     if (!pick) pick = els.sort((a, b) => d(a) - d(b))[0];
