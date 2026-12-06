@@ -276,9 +276,12 @@ async function adminSummary(req, env) {
 
 // ---- Scorecards for any course: OpenGolfAPI (ODbL), looked up once per course and cached ----
 const OGA = 'https://api.opengolfapi.org';
+let ogaTrace = null;
 async function ogaGet(path) {
   const ac = new AbortController(); const t = setTimeout(() => ac.abort(), 12000);
-  try { const r = await fetch(OGA + path, { headers: { accept: 'application/json', 'user-agent': 'PinHigh/1.0 (golf GPS; pin-high.workbench-co.workers.dev)' }, signal: ac.signal }); if (!r.ok) return null; return await r.json(); } catch { return null; } finally { clearTimeout(t); }
+  try { const r = await fetch(OGA + path, { headers: { accept: 'application/json', 'user-agent': 'PinHigh/1.0 (golf GPS; pin-high.workbench-co.workers.dev)' }, signal: ac.signal });
+    const txt = await r.text(); if (ogaTrace) ogaTrace.push({ path, status: r.status, body: txt.slice(0, 600) }); if (!r.ok) return null; return JSON.parse(txt); }
+  catch (e) { if (ogaTrace) ogaTrace.push({ path, err: String(e) }); return null; } finally { clearTimeout(t); }
 }
 const simpler = n => n.replace(/\b(golf|country|club|course|links|resort|g\.?c\.?|c\.?c\.?|& ?)\b/gi, ' ').replace(/[^\w ]/g, ' ').replace(/\s+/g, ' ').trim();
 function normCard(d) {
@@ -298,7 +301,8 @@ async function scorecard(env, url) {
   const lat = num(url.searchParams.get('lat'), -90, 90), lon = num(url.searchParams.get('lon'), -180, 180);
   if (!key || !name) return json({ error: 'key and name needed' }, 400);
   const row = await env.DB.prepare('SELECT data, updated FROM scorecards WHERE key = ?').bind(key).first();
-  if (row && Date.now() - row.updated < (row.data ? 60 : 7) * 864e5) return json({ card: row.data ? JSON.parse(row.data) : null, cached: true });
+  const dbg = url.searchParams.get('debug') === '1'; ogaTrace = dbg ? [] : null;
+  if (!dbg && row && Date.now() - row.updated < (row.data ? 60 : 7) * 864e5) return json({ card: row.data ? JSON.parse(row.data) : null, cached: true });
   const near = c => lat == null || lon == null ? 0 : meters([lat, lon], [+c.latitude, +c.longitude]);
   let pick = null;
   for (const q of [name, simpler(name)]) {
@@ -315,7 +319,7 @@ async function scorecard(env, url) {
   let card = null;
   if (pick) { const d = await ogaGet('/api/v1/courses/' + encodeURIComponent(pick.id)); if (d) card = normCard(d.course || d); }
   await env.DB.prepare('INSERT INTO scorecards (key, data, updated) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET data = excluded.data, updated = excluded.updated').bind(key, card ? JSON.stringify(card) : null, Date.now()).run();
-  return json({ card });
+  return json(dbg ? { card, trace: ogaTrace } : { card });
 }
 
 // ---- Community: Charlotte-wide numbers only, no names, nothing to moderate ----
