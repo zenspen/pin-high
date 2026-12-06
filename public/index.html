@@ -441,7 +441,7 @@ function mergeMap(list,force){if(!Array.isArray(list)||!C)return;let changed=[],
   if(!changed.length)return;LS.set('over.'+C.key,OV);hzCache={};autoMap();
   const cur=changed.some(r=>r.hole===C.holes[hi].n);if(cur&&!editing)drawHole(false);else render();
   const others=changed.filter(r=>!r.auto&&r.by&&r.by!==mine);if(others.length===1)toast('Hole '+others[0].hole+(others[0].wasReset?' reset to auto by ':' updated by ')+others[0].by);else if(others.length>1)toast(others.length+' holes updated from the shared map')}
-setInterval(()=>{if(document.visibilityState==='visible'&&C)pullMap()},60000);
+setInterval(()=>{if(document.visibilityState==='visible'&&C)pullMap()},300000);
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C)pullMap()});
 
 /* ---------- hole helpers ---------- */
@@ -787,8 +787,10 @@ async function ensureServerRound(){if(round.code)return round.code;if(!PROF||!PR
 let flushing=false;
 async function flush(){if(!round||!round.code||!round.pending||!round.pending.length||flushing)return;flushing=true;const code=round.code,items=round.pending.slice();
   try{const d=await api('round/'+code+'/scores',{items});if(round.code===code){round.pending=round.pending.filter(x=>!items.includes(x));applyServer(d)}}catch(e){}flushing=false}
-async function syncRound(){if(!round||!round.code||document.visibilityState!=='visible')return;await flush();try{const d=await api('round/'+round.code);applyServer(d)}catch(e){}}
-setInterval(syncRound,8000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncRound()});
+let lastSync=0;async function syncRound(force){if(!round||!round.code||document.visibilityState!=='visible')return;
+  // solo rounds only push; group rounds poll every 15 s while the app is open
+  if(!force&&(round.pids||[]).filter(x=>x&&!String(x).startsWith('g-')).length<2&&!(round.pending||[]).length)return;if(!force&&Date.now()-lastSync<14000)return;lastSync=Date.now();await flush();try{const d=await api('round/'+round.code);applyServer(d)}catch(e){}}
+setInterval(()=>syncRound(),5000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncRound(true)});
 function applyServer(d){if(!d||!d.round||!round||d.round.code!==round.code||!C)return;const n=C.holes.length,myId=PROF&&PROF.id;
   const ps=d.players.slice().sort((a,b)=>(b.player===myId)-(a.player===myId));const idx={};ps.forEach((p,j)=>idx[p.player]=j);
   const scores=ps.map(()=>Array(n).fill(null)),putts=round.putts.slice(),fir=round.fir.slice();
@@ -940,7 +942,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='15';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='16';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
 window.addEventListener('resize',()=>{map&&map.invalidateSize();render()});
