@@ -298,9 +298,10 @@ export default {
         if (p === '/api/round' && m === 'POST') return await createRound(req, env);
         if (p === '/api/diag' && m === 'GET') {
           const out = [];
-          for (const u of OVERPASS) {
+          const pick = url.searchParams.get('i');
+          for (const u of (pick != null ? [OVERPASS[+pick] || OVERPASS[0]] : OVERPASS)) {
             const t0 = Date.now();
-            try { const ac = new AbortController(); const tt = setTimeout(() => ac.abort(), 12000);
+            try { const ac = new AbortController(); const tt = setTimeout(() => ac.abort(), 7000);
               const r = await fetch(u, { method: 'POST', body: 'data=' + encodeURIComponent('[out:json][timeout:10];node(35.17,-80.92,35.171,-80.919);out ids 1;'), headers: { 'content-type': 'application/x-www-form-urlencoded', 'user-agent': 'PinHigh/1.0 (golf GPS; pin-high.workbench-co.workers.dev)' }, signal: ac.signal });
               clearTimeout(tt); const t = await r.text(); out.push({ u, status: r.status, ms: Date.now() - t0, body: t.replace(/\s+/g, ' ').slice(0, 160) });
             } catch (e) { out.push({ u, error: String(e && e.message || e), ms: Date.now() - t0 }); }
