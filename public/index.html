@@ -257,6 +257,7 @@ textarea{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rgba(2
 
 <div id="picker" hidden>
   <div class="wm">Pin<span>High</span></div>
+  <p id="pkAsk" style="font:700 22px/1.2 Inter,sans-serif;color:#fff;margin:0 0 6px">Where are you playing?</p>
   <p>Live GPS yardages to the front, middle and back, plus what each shot really plays with elevation, wind and temperature. No ads.</p>
   <div id="presetList"></div>
   <h3 style="margin:22px 0 8px;font-size:13px;color:var(--mute)">Anywhere else</h3><button class="course" id="nearBtn"><b>Courses near me</b><small>Any course on the map, anywhere</small></button>
@@ -369,7 +370,7 @@ async function fetchCourseOSM(meta){
   return buildCourse(els,{...meta,name,bb})}
 function setCourse(c,silent){C=c;OV=LS.get('over.'+c.key,{});hzCache={};LS.set('last',c.key);const am=autoMap();
   teeC={};if(c.tees){const tb=S.teeBy||(S.teeBy={});let t=tb[c.key];if(!t||!c.tees[t]){const ks=Object.keys(c.tees),hc=PROF&&PROF.hcp;t=c.tees[S.tee]&&!S.teeBy[c.key]&&c.key==='hlj'?S.tee:(ks[Math.min(ks.length-1,hc==null?1:hc<6?0:hc<16?1:2)]||ks[0]);tb[c.key]=t}S.tee=t;saveS()}
-  round=LS.get('round',null);if(round&&(round.course!==c.key||roundStale(round))){const had=archiveRound(round);round=null;if(had&&!silent)toast('Your last round was saved to Past rounds.',null,null,4500)}
+  round=LS.get('round',null);if(round&&(round.course!==c.key||roundStale(round))){const had=archiveRound(round);round=null;if(had&&!silent){toast('Your last round was saved to Past rounds.',null,null,4500);setTimeout(choosePlay,50)}}
   if(!round||round.course!==c.key)newRound(true);else{round.pids=round.pids||round.players.map((_,j)=>j?'l'+j:'me');round.pending=round.pending||[];round.hcps=round.hcps||[]}
   $('#picker').hidden=true;
   if(!silent){hi=Math.min(round.hole||0,c.holes.length-1);drawHole(true)}else{drawHole(false)}
@@ -831,9 +832,9 @@ function archiveRound(r){if(!roundHas(r))return false;const c=LS.get('course.'+r
   const rec={id:'r'+(r.start||Date.now()),course:r.course,courseName:r.courseName||(c&&c.name)||'Golf round',pars:(r.pars&&r.pars.length?r.pars:(c?c.holes.map(x=>x.par):[])),tee:r.tee||'',start:r.start,end:r.last||Date.now(),
     players:r.players,hcps:r.hcps||[],scores:r.scores,putts:r.putts,fir:r.fir,code:r.code||null,posted:false};
   const i=h.findIndex(x=>x.id===rec.id);if(i>=0)h[i]=rec;else h.unshift(rec);LS.set('history',h.slice(0,60));return true}
-function endRound(){if(!roundHas(round)){modal(`<div class="mhead"><b>End round?</b><button data-x>Cancel</button></div><p class="sub">You haven't entered any scores, so there's nothing to save. Start fresh?</p><div class="acts"><button class="btn" data-x>Keep playing</button><button class="btn primary" id="frR">Start fresh</button></div>`,m=>{m.querySelector('#frR').onclick=()=>{closeModal();newRound(true);renderCard();render();toast('Fresh round started')}});return}
+function endRound(){if(!roundHas(round)){modal(`<div class="mhead"><b>End round?</b><button data-x>Cancel</button></div><p class="sub">You haven't entered any scores, so there's nothing to save. Start fresh?</p><div class="acts"><button class="btn" data-x>Keep playing</button><button class="btn primary" id="frR">Start fresh</button></div>`,m=>{m.querySelector('#frR').onclick=()=>{closeModal();newRound(true);hi=0;round.hole=0;saveRound();renderCard();choosePlay()}});return}
   const id='r'+round.start;archiveRound(round);newRound(true);hi=0;round.hole=0;saveRound();drawHole(true);renderCard();render();
-  showSummary(LS.get('history',[]).find(x=>x.id===id),false)}
+  choosePlay();showSummary(LS.get('history',[]).find(x=>x.id===id),false)}
 function recStats(r){const n=r.pars.length,s=r.scores[0]||[],pl=s.map((v,i)=>v!=null?i:-1).filter(i=>i>=0);const tot=pl.reduce((a,i)=>a+s[i],0),par=pl.reduce((a,i)=>a+(r.pars[i]||4),0);
   const putts=pl.reduce((a,i)=>a+(r.putts&&r.putts[i]||0),0),pc=pl.filter(i=>r.putts&&r.putts[i]!=null).length;const fw=pl.filter(i=>(r.pars[i]||4)>3&&r.fir&&r.fir[i]),fh=fw.filter(i=>r.fir[i]==='Hit').length;
   const gir=pl.filter(i=>r.putts&&r.putts[i]!=null&&s[i]-r.putts[i]<=(r.pars[i]||4)-2).length;const birdies=pl.filter(i=>s[i]<(r.pars[i]||4)).length,pars=pl.filter(i=>s[i]===(r.pars[i]||4)).length;
@@ -966,13 +967,15 @@ $$('#tabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 
 /* ---------- picker ---------- */
 let pickerSorted=false;
+function choosePlay(){showTab('play');$('#picker').hidden=false;renderPicker()}
 function renderPicker(){const P=me.pos;const list=PRESETS.map(p=>({p,d:P?dist(P,p.center):null})).sort((a,b)=>a.d!=null&&b.d!=null?a.d-b.d:(a.p.key==='hlj'?-1:b.p.key==='hlj'?1:a.p.name.localeCompare(b.p.name)));
-  $('#presetList').innerHTML=`<form class="sform" id="codeF"><input id="codeQ" placeholder="Got a round code from a friend?" autocapitalize="characters" autocomplete="off"><button>Join</button></form>
+  $('#presetList').innerHTML=(C?`<button class="course" id="pkBack" style="text-align:center"><b>Back to ${esc(C.name)}</b></button>`:'')+`<form class="sform" id="codeF"><input id="codeQ" placeholder="Got a round code from a friend?" autocapitalize="characters" autocomplete="off"><button>Join</button></form>
    <h3 style="margin:18px 0 8px;font-size:13px;color:var(--mute)">Charlotte courses${P?' · nearest first':''}</h3>`+
    list.map(({p,d},k)=>`<button class="course ${k===0?'hero':''}" data-pre="${p.key}"><span class="dist">${d!=null?(d/1609.34).toFixed(d<16000?1:0)+' mi':''}</span><b>${esc(p.name)}</b><small>${esc(p.city)}</small></button>`).join('')+recentHtml();
   $$('#presetList [data-pre]').forEach(b=>b.onclick=()=>{const p=PRESETS.find(x=>x.key===b.dataset.pre);loadCourse({key:p.key,name:p.name,center:p.center,preset:p})});
   $$('#presetList [data-rec]').forEach(b=>b.onclick=()=>{const c=LS.get('course.'+b.dataset.rec,null);if(c)setCourse(c)});
-  $('#codeF').onsubmit=e=>{e.preventDefault();const v=$('#codeQ').value.trim();if(v)joinRound(v)}}
+  $('#codeF').onsubmit=e=>{e.preventDefault();const v=$('#codeQ').value.trim();if(v)joinRound(v)};
+  const bk=$('#pkBack');if(bk)bk.onclick=()=>{$('#picker').hidden=true;frame(true)}}
 function recentHtml(){const ks=LS.get('recent',[]).filter(k=>!PRESETS.some(p=>p.key===k));return ks.map(k=>{const c=LS.get('course.'+k,null);return c?`<button class="course" data-rec="${esc(k)}"><b>${esc(c.name)}</b><small>Played before · saved offline</small></button>`:''}).join('')}
 function resultList(items){$('#results').innerHTML=items.length?items.map((r,i)=>`<button class="course" data-r="${i}"><b>${esc(r.name)}</b><small>${esc(r.sub||'')}</small></button>`).join(''):'<p class="sub">No courses found.</p>';
   $$('#results [data-r]').forEach(b=>b.onclick=()=>{const r=items[+b.dataset.r];const lib=libFor(r.name,r.center);if(lib){loadCourse({key:lib.key,name:lib.name,center:lib.center,preset:lib});return}loadCourse({key:r.key,name:r.name,center:r.center,bb:r.bb});const rc=LS.get('recent',[]).filter(k=>k!==r.key);rc.unshift(r.key);LS.set('recent',rc.slice(0,8))})}
@@ -987,8 +990,8 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='18';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500)}
+const VER='19';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
 window.addEventListener('resize',()=>{map&&map.invalidateSize();render()});
