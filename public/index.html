@@ -46,7 +46,7 @@ input,select{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rg
 #holeNo{font-size:46px;font-weight:700;line-height:.9;min-width:1.1em;text-align:center}
 #holeMeta b{display:block;font-size:16px;font-weight:700}
 #holeMeta span{font-size:13px;color:var(--mute)}
-#chips{position:fixed;z-index:500;left:12px;top:calc(var(--st) + 66px);display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}
+#chips{position:fixed;z-index:500;left:12px;top:calc(var(--st) + 66px);display:flex;gap:6px;flex-wrap:wrap;pointer-events:none}#gpsChip{pointer-events:auto;cursor:pointer}
 .chip{background:var(--glass);border:1px solid var(--line);border-radius:999px;padding:5px 10px;font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:6px;white-space:nowrap;pointer-events:auto}
 .chip i{font-style:normal;display:inline-block;transition:transform .4s}
 .dot{width:8px;height:8px;border-radius:50%;background:var(--mute)}
@@ -760,6 +760,9 @@ function updHeader(){if(!C)return;const h=H();$('#holeNo').textContent=h.n;const
 function updChips(){const w=$('#wxChip');if(wx){w.hidden=false;const rot=(wx.wd+180-viewH);w.innerHTML=`<i style="transform:rotate(${rot}deg)">↑</i>${Math.round(wx.ws)}${wx.wg>wx.ws+4?'–'+Math.round(wx.wg):''} mph · ${Math.round(wx.t)}°`}
   const d=$('#gpsDot');d.className='dot';let t='GPS';if(preview){t='Preview';d.classList.add('mid')}else if(me.pos){const a=Math.round((me.acc||0)*U());t='±'+a+' '+(S.units==='yd'?'yd':'m');d.classList.add(me.acc<=6?'ok':me.acc<=15?'mid':'bad');if(Date.now()-me.t>20000){d.className='dot bad';t='GPS stale'}}else d.classList.add('bad');$('#gpsTxt').textContent=t}
 setInterval(updChips,3000);
+$('#gpsChip').onclick=()=>{if(DEMO){toast('This is the demo hole. Pick your course to play for real.');return}
+  if(preview){const mi=me.pos&&C?dist(me.pos,C.center)/1609.34:null;toast(mi!=null?`Preview mode: you're ${mi<10?mi.toFixed(1):Math.round(mi)} miles from ${C.name.replace(/ Golf (Course|Club)$/,'')}. Drag the dot to scout any shot. Live GPS takes over when you get to the course.`:'Preview mode: drag the dot to scout any shot. Live GPS takes over when you get to the course.',null,null,7000);return}
+  toast(me.pos?'Live GPS. Accuracy is about '+Math.round((me.acc||0)*U())+(S.units==='yd'?' yards':' m')+'. Standing still for a few seconds sharpens it.':'Waiting for GPS. Make sure location is allowed for Pin High.',null,null,5000)};
 function setHole(i,{reframe=true}={}){if(!C)return;hi=(i+C.holes.length)%C.holes.length;round.hole=hi;saveRound();target=null;if(pinMode){pinMode=false;$('#rbPin').classList.remove('on')}drawHole(reframe);updChips()}
 $('#prevH').onclick=()=>setHole(hi-1);$('#nextH').onclick=()=>setHole(hi+1);
 $('#holeBtn').onclick=()=>{if(!C){$('#picker').hidden=false;return}const sc=round.scores[0];
@@ -1316,7 +1319,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='32';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='33';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
