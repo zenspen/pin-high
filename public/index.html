@@ -435,7 +435,7 @@ async function loadCourse(meta,{force}={}){if(DEMO&&meta.key!==DEMO_COURSE)stopD
   if(cached&&!force){setCourse(cached);refreshCourse(meta,true);return}
   const job=getCourse(meta,!!force);dlUI.start(meta.name);const f=(st,pc)=>dlUI.set(st,pc);job.subs.add(f);if(job.last)f(...job.last);let ok=false;
   try{const c=await job.p;ok=true;setCourse(c)}
-  catch(e){if(meta.preset){const c=buildCourse([],{...meta,bb:null});setCourse(c);toast('The course map servers are busy. Tap "I\'m on the tee" on each hole, or try Setup → Reload map data in a bit.',null,null,7000)}else toast('Could not load that course. Try again.')}
+  catch(e){if(meta.center||meta.preset){const c=buildCourse([],{...meta,bb:meta.preset?null:meta.bb});setCourse(c);toast('The course map servers are busy right now. You can still play: tap "I\'m on the tee" on each hole, or try Setup → Reload map data in a bit.',null,null,8000)}else toast('Could not load that course. Try again.')}
   job.subs.delete(f);dlUI.end(ok)}
 async function refreshCourse(meta,quiet,force){if(!force&&Date.now()-(C&&C.fetched||0)<7*864e5)return;try{const c=await fetchCourse(meta);if(C&&C.key===meta.key&&C.greens.length>c.greens.length)return;LS.set('course.'+meta.key,c);if(C&&C.key===meta.key){setCourse(c,true)}}catch(e){if(!quiet)toast('Refresh failed')}}
 // Course outlines: the shared cache first (instant), then the phone downloads from the public map and fills the cache for everyone, then the server as a last resort
@@ -1454,7 +1454,7 @@ async function photon(q){const P=me.pos||(C&&C.center);const u='https://photon.k
   const r=await fetchT(u,{},8000);if(!r.ok)throw new Error('photon');const j=await r.json();
   return (j.features||[]).filter(f=>f.properties&&f.properties.name).map(f=>{const p=f.properties,c=[f.geometry.coordinates[1],f.geometry.coordinates[0]],x=p.extent;
     const place=[p.city||p.county,p.state,p.country&&p.country!=='United States'?p.country:null].filter(Boolean).join(', ');const d=me.pos?dist(me.pos,c):null;
-    return {key:'osm-'+String(p.osm_type||'x').toLowerCase()[0]+p.osm_id,name:p.name,center:c,bb:x?[x[3],x[0],x[1],x[2]]:null,sub:[place,d!=null?(d/1609.34<100?(d/1609.34).toFixed(d<16000?1:0):Math.round(d/1609.34).toLocaleString())+' mi':null].filter(Boolean).join(' · ')}})}
+    return {key:'osm-'+String(p.osm_type||'x').toLowerCase()[0]+p.osm_id,name:p.name,center:c,bb:x&&x.length===4?[Math.min(x[1],x[3]),Math.min(x[0],x[2]),Math.max(x[1],x[3]),Math.max(x[0],x[2])]:null,sub:[place,d!=null?(d/1609.34<100?(d/1609.34).toFixed(d<16000?1:0):Math.round(d/1609.34).toLocaleString())+' mi':null].filter(Boolean).join(' · ')}})}
 function localHits(q){const t=q.toLowerCase();return PRESETS.filter(p=>p.name.toLowerCase().includes(t)||(p.city||'').toLowerCase().includes(t)).map(p=>({key:p.key,name:p.name,center:p.center,sub:(p.city||'')+' · scorecard loaded'}))}
 function mergeHits(a,b){const out=[...a];b.forEach(x=>{if(!out.some(y=>y.key===x.key||(y.name.toLowerCase()===x.name.toLowerCase()&&dist(y.center,x.center)<3000)))out.push(x)});return out.slice(0,10)}
 $('#searchQ').addEventListener('input',()=>{const q=$('#searchQ').value.trim();clearTimeout(acT);const seq=++acSeq;
@@ -1469,7 +1469,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='39';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='40';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
