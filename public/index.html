@@ -129,6 +129,15 @@ table.sc{border-collapse:collapse;width:100%;font-size:15px}
 .mbox{width:100%;max-height:88vh;overflow:auto;background:#101c15;border-radius:24px 24px 0 0;padding:16px 16px calc(16px + var(--sb));border-top:1px solid var(--line);animation:up .22s ease-out}
 @keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
 .chlog{max-height:62vh;overflow:auto;margin:0 -4px;padding:0 4px}.chv{border-left:2px solid var(--line);padding:2px 0 10px 14px;margin-left:4px;position:relative}.chv:before{content:"";position:absolute;left:-6px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--line)}.chv.now{border-color:var(--flag)}.chv.now:before{background:var(--flag)}.chh b{display:block;font:700 20px "Barlow Condensed"}.chh small{color:var(--mute);font-size:13px}.chv ul{margin:6px 0 0;padding-left:18px;color:var(--ink);font-size:15px;line-height:1.4}.chv li{margin:3px 0}
+.sthead{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}.sthead h2{margin:0}
+.town-hero{display:flex;align-items:center;gap:14px;padding:16px 14px}.town-n{font:700 72px/.85 "Barlow Condensed";color:var(--flag);letter-spacing:-.02em}.town-hero small{display:block;color:var(--mute);font-size:13px;margin-top:3px}
+.mbar{height:10px;border-radius:6px;background:rgba(255,255,255,.08);overflow:hidden;margin-top:10px}.mbar div{height:100%;background:var(--flag);border-radius:6px}
+.live-row{display:flex;align-items:center;gap:10px;padding:12px 14px;font-size:15px}
+.live-dot{display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--fair);box-shadow:0 0 0 0 rgba(94,224,138,.6);animation:lpulse 2s infinite;flex:none;margin-right:8px;vertical-align:1px}.live-row .live-dot{margin-right:0}.live-dot.off{background:var(--mute);animation:none;box-shadow:none;opacity:.5}
+@keyframes lpulse{0%{box-shadow:0 0 0 0 rgba(94,224,138,.55)}70%{box-shadow:0 0 0 9px rgba(94,224,138,0)}100%{box-shadow:0 0 0 0 rgba(94,224,138,0)}}
+.dbars{display:flex;align-items:flex-end;gap:4px;height:64px;margin:8px 0 4px}.dbars i{flex:1;background:rgba(255,255,255,.18);border-radius:3px 3px 1px 1px}.dbars i.t{background:var(--flag)}
+.crow{position:relative;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:9px 10px;margin:4px 0;border-radius:8px;overflow:hidden}.crow span,.crow b{position:relative;min-width:0}.crow span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.crow b{font-size:20px}.cbar{position:absolute;left:0;top:0;bottom:0;background:rgba(94,224,138,.16);border-radius:8px}
+.town-scroll{max-height:70vh;overflow:auto;margin:0 -4px;padding:0 4px}.town-btn small{color:var(--mute)}
 .mhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .mhead b{font:700 28px "Barlow Condensed"}
 .mhead button{font-weight:700;color:var(--flag);padding:8px}
@@ -327,7 +336,7 @@ const ord=n=>n+(['th','st','nd','rd'][(n%100-20)%10]||['th','st','nd','rd'][n%10
 /* ---------- usage analytics: small batched events, sent quietly ---------- */
 const DEV=(()=>{let d=LS.get('dev',null);if(!d){d=(crypto.randomUUID?crypto.randomUUID():String(Math.random()).slice(2)+Date.now());LS.set('dev',d)}return d})();
 let evq=LS.get('evq',[]);
-function track(k,d,c){try{evq.push({k,d:d||undefined,c:c||(typeof C!=='undefined'&&C?C.key:undefined),t:Date.now()});if(evq.length>200)evq=evq.slice(-200);LS.set('evq',evq);if(evq.length>=25)flushEv();else if(k==='round_end'||k==='signup'||k==='feedback')setTimeout(flushEv,3000)}catch(e){}}
+function track(k,d,c){try{let dm=false;try{dm=!!(round&&round.demo)}catch(e){}if(dm&&(k==='shot'||k==='glance'||k==='pin'||k==='round_start'))return;evq.push({k,d:d||undefined,c:c||(typeof C!=='undefined'&&C?C.key:undefined),t:Date.now()});if(evq.length>200)evq=evq.slice(-200);LS.set('evq',evq);if(evq.length>=25)flushEv();else if(k==='round_end'||k==='signup'||k==='feedback')setTimeout(flushEv,3000)}catch(e){}}
 function evBody(batch){const P=LS.get('profile',null);return JSON.stringify({dev:DEV,id:P&&P.id,token:P&&P.token,ev:batch})}
 let evBusy=false;
 async function flushEv(){if(evBusy||!evq.length)return;evBusy=true;const batch=evq.splice(0,60);LS.set('evq',evq);
@@ -886,9 +895,9 @@ let bkLast='';async function backupNow(force){if(!PROF||!PROF.id)return;const da
   const sig=JSON.stringify([data.settings,data.history,data.shots,data.recent]);if(!force&&sig===bkLast)return;
   try{const j=await api('profile/backup',{data});bkLast=sig;if(j.code&&PROF.code!==j.code){PROF.code=j.code;LS.set('profile',PROF)}}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&bkT){clearTimeout(bkT);bkT=0;backupNow()}});
-async function loadStats(){const el=$('#pStats');if(!el||!PROF||!PROF.id)return;try{const st=await api('profile/'+PROF.id+'/stats');if(!$('#pStats'))return;
+async function loadStats(){const el=$('#profStats');if(!el||!PROF||!PROF.id)return;try{const st=await api('profile/'+PROF.id+'/stats');if(!$('#profStats'))return;
   const f=(v,u='')=>v==null?'–':v+u;
-  $('#pStats').innerHTML=`<div class="stats" style="margin:4px 0 10px"><div class="stat"><b>${st.played}</b><span>Rounds</span></div><div class="stat"><b>${f(st.avg18)}</b><span>Avg 18</span></div><div class="stat"><b>${f(st.best18)}</b><span>Best 18</span></div><div class="stat"><b>${f(st.puttsPer18)}</b><span>Putts / 18</span></div><div class="stat"><b>${f(st.fir,'%')}</b><span>Fairways</span></div><div class="stat"><b>${f(st.gir,'%')}</b><span>Greens</span></div></div>`+
+  $('#profStats').innerHTML=`<div class="stats" style="margin:4px 0 10px"><div class="stat"><b>${st.played}</b><span>Rounds</span></div><div class="stat"><b>${f(st.avg18)}</b><span>Avg 18</span></div><div class="stat"><b>${f(st.best18)}</b><span>Best 18</span></div><div class="stat"><b>${f(st.puttsPer18)}</b><span>Putts / 18</span></div><div class="stat"><b>${f(st.fir,'%')}</b><span>Fairways</span></div><div class="stat"><b>${f(st.gir,'%')}</b><span>Greens</span></div></div>`+
    st.rounds.slice(0,6).map(r=>`<div class="row"><div class="grow">${esc(r.course)}<small>${new Date(r.date).toLocaleDateString()} · ${r.holes} holes</small></div><b class="num" style="font-size:22px">${r.score}</b><span class="mutetxt" style="width:3em;text-align:right">${r.toPar===0?'E':(r.toPar>0?'+':'')+r.toPar}</span></div>`).join('')}catch(e){}}
 function manualOV(){const o={};Object.entries(OV).forEach(([n,v])=>{if(v&&!v.auto&&v.gc)o[n]={tee:v.tee||null,gc:v.gc,gp:v.gp||null}});return o}
 function markScore(j,i){if(!round||round.demo)return;if(!round.started){round.started=1;track('round_start',{n:C&&C.name,tee:S.tee,players:round.players.length})}if(!round.code){if(PROF&&PROF.id)ensureServerRound().catch(()=>{});return}
@@ -1036,7 +1045,11 @@ function lineChart(pts,key,opt){const W=340,H=150,P={l:30,r:12,t:12,b:22};const 
   return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;display:block">${ticks.map(t=>`<line x1="${P.l}" x2="${W-P.r}" y1="${y(t)}" y2="${y(t)}" stroke="rgba(255,255,255,.08)"/><text x="${P.l-6}" y="${y(t)+4}" fill="#93a299" font-size="11" text-anchor="end">${Math.round(t*10)/10}</text>`).join('')}
     <polyline points="${path.map(q=>q.join(',')).join(' ')}" fill="none" stroke="${opt.color}" stroke-width="2.5" stroke-linejoin="round"/>${path.map(q=>`<circle cx="${q[0]}" cy="${q[1]}" r="3.2" fill="${opt.color}"/>`).join('')}
     <text x="${P.l}" y="${H-5}" fill="#93a299" font-size="11">${new Date(pts[0].t).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</text><text x="${W-P.r}" y="${H-5}" fill="#93a299" font-size="11" text-anchor="end">${new Date(pts[pts.length-1].t).toLocaleDateString(undefined,{month:'short',day:'numeric'})}</text></svg>`}
-function renderStats(){const p=$('#pStats'),d=statsData(),f=(v,dp=1,u='')=>v==null?'–':(Math.round(v*10**dp)/10**dp)+u;
+let STV=LS.get('stv','you');
+function renderStats(){const p=$('#pStats');if(STV==='town')renderTown();else renderMyStats();
+  const h=p.querySelector('h2');if(h)h.outerHTML=`<div class="sthead"><h2>Stats</h2><div class="seg"><button data-sv="you" class="${STV==='you'?'on':''}">You</button><button data-sv="town" class="${STV==='town'?'on':''}">Charlotte</button></div></div>`;
+  p.querySelectorAll('[data-sv]').forEach(b=>b.onclick=()=>{STV=b.dataset.sv;LS.set('stv',STV);if(STV==='town')track('community',{from:'stats'});renderStats()})}
+function renderMyStats(){const p=$('#pStats'),d=statsData(),f=(v,dp=1,u='')=>v==null?'–':(Math.round(v*10**dp)/10**dp)+u;
   const prev=d.series.filter(x=>x.idx!=null),chg=prev.length>5?prev[prev.length-1].idx-prev[prev.length-6].idx:null;
   if(!d.count){p.innerHTML=`<h2>Stats</h2><p class="sub">Your trends and handicap estimate build from the rounds you finish.</p><div class="box" style="padding:18px 14px"><b>No rounds yet</b><p class="sub" style="margin:6px 0 0">Play a round, then tap End round on the Scorecard. After 3 rounds of 18 you'll get a handicap estimate.</p></div>`;return}
   p.innerHTML=`<h2>Stats</h2><p class="sub">${d.count} round${d.count===1?'':'s'} played on this phone</p>
@@ -1087,6 +1100,7 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 /* ---------- what's new ---------- */
 const CHANGES=[
+ {v:'29',d:'Dec 5, 2026',t:'Pin High Charlotte',i:['A new Charlotte view in Stats: how many golfers are on Pin High, who\'s out on a course right now, this week\'s rounds and birdies, and where Charlotte is playing','Get your golfer number, and watch the count climb toward the next milestone','Just totals. No names, nothing public about you','Tap Pin High Charlotte on the course list to peek any time']},
  {v:'28',d:'Dec 5, 2026',t:'What\'s new, and a cleaner icon',i:['This What\'s new page, so you can see every update. It\'s under Setup, and the app tells you when something new lands','The flag and cup are now centered in the app icon. Delete the home-screen icon and add it again to get the new one (set a PIN first so you keep your rounds)']},
  {v:'27',d:'Dec 5, 2026',t:'Your profile on any phone',i:['Every golfer gets a player code, shown under Setup','Set a PIN and you can sign in on a new phone, or after deleting the app, and get your profile, bag, stats and past rounds back','Your rounds, shots and settings back up automatically']},
  {v:'26',d:'Dec 5, 2026',t:'Try it from the couch',i:['Demo hole: walk a real hole at Charles T. Myers with live yardages, wind and glance mode, with a quick guided tour','Sharper app icon on every screen size']},
@@ -1153,7 +1167,7 @@ function renderSet(){const p=$('#pSet');const tg=(k,lab,sub)=>`<div class="row">
    <div class="box" style="margin-top:12px;background:rgba(255,210,31,.08);border-color:rgba(255,210,31,.35)"><div class="row"><div class="grow"><b>Share Pin High</b><small>Text it to your group, or show the QR code on the tee</small></div><button class="chip" id="shareApp">Share</button><button class="chip" id="qrApp">QR</button></div></div>
    <h3>You</h3><div class="box"><div class="row"><div class="grow"><b>${PROF?esc(PROF.name):'No profile yet'}</b><small>${PROF?(PROF.hcp!=null?'Handicap '+esc(PROF.hcp):'No handicap set')+(PROF.id?' · synced':' · not synced yet'):'Create one to play with friends and keep stats'}</small></div><button class="chip" id="editP">${PROF?'Edit':'Create'}</button></div>
    ${PROF&&PROF.code?`<div class="row"><div class="grow">Player code <b class="num" style="letter-spacing:.1em;font-size:18px">${esc(PROF.code)}</b><small>${PROF.pinSet?'Use it with your PIN to sign in on another phone':'Set a PIN so a new phone, or reinstalling the app, keeps your profile and rounds'}</small></div><button class="chip" id="pinB">${PROF.pinSet?'Change PIN':'Set PIN'}</button></div>`:''}
-   ${PROF&&PROF.id?'':'<div class="row"><div class="grow">Switching phones?<small>Sign in with your player code and PIN</small></div><button class="chip" id="signB">Sign in</button></div>'}<div id="pStats"></div></div>
+   ${PROF&&PROF.id?'':'<div class="row"><div class="grow">Switching phones?<small>Sign in with your player code and PIN</small></div><button class="chip" id="signB">Sign in</button></div>'}<div id="profStats"></div></div>
    <h3>Course</h3><div class="box"><div class="row"><div class="grow"><b>${C?esc(C.name):'None'}</b><small>${C?`${mapped}/${C.holes.length} holes mapped · ${C.osmHoles?'OpenStreetMap':'your mapping'}`:''}</small></div><button class="chip" id="chgC">Change</button></div>
    ${C&&C.tees?`<div class="row"><span class="grow">Tees</span><div class="seg">${Object.keys(C.tees).map(t=>`<button data-tee="${t}" class="${t===S.tee?'on':''}">${t}</button>`).join('')}</div></div>`:''}
    <div class="row"><span class="grow">Reload map data<small>Pulls the latest greens, bunkers and water</small></span><button class="chip" id="reload">Reload</button></div></div>
@@ -1216,14 +1230,43 @@ document.addEventListener('click',e=>{const a=e.target.closest('a[href*="venmo.c
 /* ---------- picker ---------- */
 let pickerSorted=false;
 function choosePlay(){showTab('play');$('#picker').hidden=false;renderPicker()}
+/* ---------- community: Charlotte-wide numbers, no names ---------- */
+let COMM=null,commBusy=null;
+function getComm(force){if(COMM&&!force&&Date.now()-COMM.got<60000)return Promise.resolve(COMM);if(commBusy)return commBusy;
+  commBusy=fetchT('/api/community'+(PROF&&PROF.id?'?id='+encodeURIComponent(PROF.id):''),{cache:'no-store'},10000).then(r=>r.ok?r.json():null).then(d=>{if(d&&d.golfers!=null){d.got=Date.now();COMM=d}return COMM}).catch(()=>COMM).finally(()=>{commBusy=null});return commBusy}
+const MILES=[10,25,50,100,250,500,1000,2500,5000,10000,25000];
+const nf=n=>Number(n||0).toLocaleString('en-US');
+function courseName(c){const p=PRESETS.find(x=>x.key===c.course);return (c.name||(p&&p.name)||'A Charlotte course').replace(/ Golf (Course|Club)$/,'')}
+function commHtml(d){if(!d)return '<div class="box" style="padding:18px 14px"><b>Couldn\'t load Charlotte numbers</b><p class="sub" style="margin:6px 0 0">Check your signal and try again.</p></div>';
+  const nx=MILES.find(m=>m>d.golfers)||d.golfers*2,pv=[0,...MILES].filter(m=>m<=d.golfers).pop()||0,pct=Math.max(4,Math.min(100,(d.golfers-pv)/(nx-pv)*100));
+  const cs=d.coursesWeek&&d.coursesWeek.length?d.coursesWeek:d.coursesAll||[],cwk=d.coursesWeek&&d.coursesWeek.length,cmax=Math.max(1,...cs.map(c=>c.n));
+  const dmax=Math.max(1,...d.days),anyDays=d.days.some(x=>x>0),drive=d.longDriveWeek||d.longDrive;
+  return `<div class="box town-hero"><div class="town-n num">${nf(d.golfers)}</div><div><b>Charlotte golfers on Pin High</b><small>${d.you?`You're golfer #${nf(d.you)}. Welcome to the club.`:'Make a profile to get your golfer number.'}</small></div></div>
+   <div class="box" style="padding:12px 14px"><div class="row" style="padding:0;border:0"><div class="grow"><b>Next stop: ${nf(nx)} golfers</b><small>${nf(nx-d.golfers)} to go. Every group that joins gets us there faster.</small></div><button class="chip" data-share>Bring your group</button></div>
+     <div class="mbar"><div style="width:${pct}%"></div></div></div>
+   <div class="box live-row">${d.live>0?`<span class="live-dot"></span><span><b>${nf(d.live)}</b> golfer${d.live===1?'':'s'} out on a course right now</span>`:`<span class="live-dot off"></span><span>Nobody's out right now. The first tee time is yours.</span>`}</div>
+   <h3>This week in Charlotte</h3><div class="stats" style="margin-top:0"><div class="stat"><b>${nf(d.roundsWeek)}</b><span>Rounds</span></div><div class="stat"><b>${nf(d.holesWeek)}</b><span>Holes</span></div><div class="stat"><b>${nf(d.birdiesWeek)}</b><span>Birdies</span></div><div class="stat"><b>${nf(d.activeWeek)}</b><span>Golfers</span></div></div>
+   ${anyDays?`<div class="dbars" aria-label="Rounds per day, last two weeks">${d.days.map((n,i)=>`<i style="height:${n?Math.max(8,n/dmax*100):3}%" class="${i===13?'t':''}" title="${n} rounds"></i>`).join('')}</div><small class="mutetxt" style="display:flex;justify-content:space-between;font-size:12px"><span>2 weeks ago</span><span>Rounds per day</span><span>Today</span></small>`:''}
+   ${cs.length?`<h3>Where Charlotte's playing${cwk?' this week':''}</h3><div class="box">${cs.map(c=>`<div class="crow"><div class="cbar" style="width:${c.n/cmax*100}%"></div><span>${esc(courseName(c))}</span><b class="num">${nf(c.n)}</b></div>`).join('')}</div>`:''}
+   <h3>Since launch</h3><div class="stats" style="margin-top:0"><div class="stat"><b>${nf(d.rounds)}</b><span>Rounds</span></div><div class="stat"><b>${nf(d.holes)}</b><span>Holes</span></div><div class="stat"><b>${nf(d.shots)}</b><span>Shots tracked</span></div><div class="stat"><b>${nf(d.birdies)}</b><span>Birdies</span></div><div class="stat"><b>${nf(d.eagles)}</b><span>Eagles</span></div><div class="stat"><b>${nf(d.aces)}</b><span>Aces</span></div></div>
+   ${drive?`<div class="box" style="padding:12px 14px;margin-top:8px"><div class="row" style="padding:0;border:0"><div class="grow"><b>Longest tracked drive${d.longDriveWeek?' this week':''}</b><small>Measured with Track shot, tee to ball</small></div><b class="num" style="font-size:34px;color:var(--flag);white-space:nowrap">${nf(drive)}<small style="font-size:14px;color:var(--mute)"> yds</small></b></div></div>`:''}
+   <p class="sub" style="margin-top:14px;font-size:13px">Just totals from rounds played on Pin High. No names, and nothing about you is shown to anyone. Updates every few minutes.</p>`}
+function bindComm(el){el.querySelectorAll('[data-share]').forEach(b=>b.onclick=()=>shareApp())}
+function renderTown(){const p=$('#pStats');p.innerHTML=`<h2>Stats</h2><div id="townBody">${COMM?commHtml(COMM):'<div class="box" style="padding:18px 14px"><b>Loading Charlotte…</b></div>'}</div>`;bindComm(p);
+  getComm().then(d=>{const b=$('#townBody');if(b&&STV==='town'&&tab==='stats'){b.innerHTML=commHtml(d);bindComm(b)}})}
+function openTown(){track('community',{from:'picker'});modal(`<div class="mhead"><b>Pin High Charlotte</b><button data-x>Close</button></div><div id="townM" class="town-scroll">${COMM?commHtml(COMM):'<p class="sub">Loading…</p>'}</div>`,m=>bindComm(m));
+  getComm(true).then(d=>{const b=$('#townM');if(b){b.innerHTML=commHtml(d);bindComm(b)}})}
+function townLine(){const el=$('#pkTownS'),dt=$('#pkTown .live-dot');if(!el||!COMM)return;const d=COMM;
+  el.textContent=[nf(d.golfers)+' golfer'+(d.golfers===1?'':'s'),d.live>0?nf(d.live)+' out right now':nf(d.roundsWeek)+' round'+(d.roundsWeek===1?'':'s')+' this week'].join(' · ');if(dt)dt.classList.toggle('off',!(d.live>0))}
 function renderPicker(){const P=me.pos;const list=PRESETS.map(p=>({p,d:P?dist(P,p.center):null})).sort((a,b)=>a.d!=null&&b.d!=null?a.d-b.d:(a.p.key==='hlj'?-1:b.p.key==='hlj'?1:a.p.name.localeCompare(b.p.name)));
   const newbie=!LS.get('history',[]).length&&!(round&&roundHas(round)&&!round.demo);
   $('#presetList').innerHTML=(C&&!DEMO?`<button class="course" id="pkBack" style="text-align:center"><b>Back to ${esc(C.name)}</b></button>`:'')+(newbie?`<button class="course" id="pkDemo" style="border-color:var(--flag)"><b>Not at the course yet? Try a demo hole</b><small>Walk a real hole with live yardages, wind and glance mode. Takes a minute.</small></button>`:'')+`<form class="sform" id="codeF"><input id="codeQ" placeholder="Got a round code from a friend?" autocapitalize="characters" autocomplete="off"><button>Join</button></form>
+   <button class="course town-btn" id="pkTown"><b><span class="live-dot off"></span>Pin High Charlotte</b><small id="pkTownS">See who's playing around town</small></button>
    <h3 style="margin:18px 0 8px;font-size:13px;color:var(--mute)">Charlotte courses${P?' · nearest first':''}</h3>`+
    list.map(({p,d},k)=>`<button class="course ${k===0?'hero':''}" data-pre="${p.key}"><span class="dist">${d!=null?(d/1609.34).toFixed(d<16000?1:0)+' mi':''}</span><b>${esc(p.name)}</b><small>${esc(p.city)}</small></button>`).join('')+recentHtml();
   $$('#presetList [data-pre]').forEach(b=>b.onclick=()=>{const p=PRESETS.find(x=>x.key===b.dataset.pre);loadCourse({key:p.key,name:p.name,center:p.center,preset:p})});
   $$('#presetList [data-rec]').forEach(b=>b.onclick=()=>{const c=LS.get('course.'+b.dataset.rec,null);if(c)setCourse(c)});
-  $('#codeF').onsubmit=e=>{e.preventDefault();const v=$('#codeQ').value.trim();if(v)joinRound(v)};
+  $('#codeF').onsubmit=e=>{e.preventDefault();const v=$('#codeQ').value.trim();if(v)joinRound(v)};$('#pkTown').onclick=openTown;townLine();getComm().then(townLine);
   if(P&&list[0]&&list[0].d<3000){const n=list[0].p;prefetchCourse({key:n.key,name:n.name,center:n.center,preset:n})}
   const bk=$('#pkBack');if(bk)bk.onclick=()=>{$('#picker').hidden=true;frame(true)};const dm=$('#pkDemo');if(dm)dm.onclick=()=>startDemo()}
 function recentHtml(){const ks=LS.get('recent',[]).filter(k=>!PRESETS.some(p=>p.key===k));return ks.map(k=>{const c=LS.get('course.'+k,null);return c?`<button class="course" data-rec="${esc(k)}"><b>${esc(c.name)}</b><small>Played before · saved offline</small></button>`:''}).join('')}
@@ -1240,7 +1283,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='28';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='29';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});

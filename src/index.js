@@ -223,7 +223,7 @@ async function putOSM(req, env, key) {
 }
 
 // ---- Usage analytics: phones batch small events; the owner reads them in the admin dashboard ----
-const EV_KINDS = new Set(['open', 'signup', 'course', 'round_start', 'round_end', 'glance', 'shot', 'invite', 'join', 'map_edit', 'map_reset', 'feedback', 'tip', 'ghin', 'share', 'north', 'pin', 'radio', 'editor', 'demo', 'demo_exit', 'demo_skip_tour', 'signin', 'pin_set', 'whatsnew']);
+const EV_KINDS = new Set(['open', 'signup', 'course', 'round_start', 'round_end', 'glance', 'shot', 'invite', 'join', 'map_edit', 'map_reset', 'feedback', 'tip', 'ghin', 'share', 'north', 'pin', 'radio', 'editor', 'demo', 'demo_exit', 'demo_skip_tour', 'signin', 'pin_set', 'whatsnew', 'community']);
 async function postEvents(req, env) {
   let b = await body(req); if (!b) { try { b = JSON.parse(await req.text()); } catch { } }
   if (!b || !Array.isArray(b.ev)) return json({ error: 'Bad request' }, 400);
@@ -261,6 +261,46 @@ async function adminSummary(req, env) {
     all(`SELECT json_extract(data,'$.v') AS v, count(DISTINCT dev) AS devices FROM events WHERE kind = 'open' AND at > ? GROUP BY v ORDER BY v DESC`, now - 7 * D),
     all(`SELECT r.ref, (SELECT name FROM profiles WHERE substr(id,1,8) = r.ref) AS name, r.golfers FROM (SELECT json_extract(data,'$.ref') AS ref, count(DISTINCT dev) AS golfers FROM events WHERE kind = 'open' AND json_extract(data,'$.ref') IS NOT NULL GROUP BY ref) r ORDER BY r.golfers DESC LIMIT 30`)]);
   return json({ at: now, act, profiles: prof.n, newProfiles: newProf.n, rounds, groups, daily, courses, opens, features, players, recent, platform, feedbackOpen: fbOpen.n, versions, referrers });
+}
+
+// ---- Community: Charlotte-wide numbers only, no names, nothing to moderate ----
+let commCache = null;
+async function community(env, url) {
+  const now = Date.now();
+  if (!commCache || now - commCache.at > 120000) {
+    const D = 864e5, W = now - 7 * D, LIVE = now - 30 * 60000, TZ = 5 * 36e5, q = (sql, ...a) => env.DB.prepare(sql).bind(...a);
+    const [prof, act, live, rnd, shots, cw, ca, daily, sc] = await Promise.all([
+      q('SELECT count(*) AS n FROM profiles').first(),
+      q(`SELECT count(*) AS w FROM (SELECT coalesce(profile, dev) AS u FROM events WHERE at > ? UNION SELECT player FROM scores WHERE updated > ? AND player NOT LIKE 'g-%')`, W, W).first(),
+      q(`SELECT count(*) AS n FROM (SELECT coalesce(profile, dev) AS u FROM events WHERE at > ? AND kind IN ('shot','glance','pin','round_start') UNION SELECT player FROM scores WHERE updated > ? AND player NOT LIKE 'g-%')`, LIVE, LIVE).first(),
+      q(`SELECT count(*) AS n, sum(at > ?) AS w, sum(json_extract(data,'$.holes')) AS holes, sum(CASE WHEN at > ? THEN json_extract(data,'$.holes') END) AS holesW FROM events WHERE kind = 'round_end'`, W, W).first(),
+      q(`SELECT count(*) AS n, max(CASE WHEN at > ? AND json_extract(data,'$.club') = 'Dr' AND json_extract(data,'$.y') BETWEEN 150 AND 400 THEN json_extract(data,'$.y') END) AS longW,
+         max(CASE WHEN json_extract(data,'$.club') = 'Dr' AND json_extract(data,'$.y') BETWEEN 150 AND 400 THEN json_extract(data,'$.y') END) AS longAll FROM events WHERE kind = 'shot'`, W).first(),
+      q(`SELECT course, max(json_extract(data,'$.n')) AS name, count(*) AS n FROM events WHERE kind = 'round_end' AND at > ? GROUP BY course ORDER BY n DESC LIMIT 5`, W).all(),
+      q(`SELECT course, max(json_extract(data,'$.n')) AS name, count(*) AS n FROM events WHERE kind = 'round_end' GROUP BY course ORDER BY n DESC LIMIT 5`).all(),
+      q(`SELECT CAST((at - ?) / ? AS INTEGER) AS day, count(*) AS n FROM events WHERE kind = 'round_end' AND at > ? GROUP BY day`, TZ, D, now - 14 * D).all(),
+      q(`SELECT s.hole, s.strokes, s.updated, r.pars FROM scores s JOIN rounds r ON r.code = s.code WHERE s.strokes IS NOT NULL LIMIT 200000`).all()
+    ]);
+    let birdies = 0, birdiesW = 0, eagles = 0, aces = 0; const parsBy = new Map();
+    for (const x of sc.results) {
+      let pars = parsBy.get(x.pars); if (!pars) { try { pars = JSON.parse(x.pars || '[]'); } catch { pars = []; } parsBy.set(x.pars, pars); }
+      const par = pars[x.hole - 1]; if (!par) continue; const d = x.strokes - par;
+      if (x.strokes === 1) aces++; else if (d <= -2) eagles++; else if (d === -1) { birdies++; if (x.updated > W) birdiesW++; }
+    }
+    const today = Math.floor((now - TZ) / D), dm = new Map(daily.results.map(r => [r.day, r.n]));
+    commCache = { at: now, data: {
+      golfers: prof.n, activeWeek: act.w, live: live.n,
+      rounds: rnd.n || 0, roundsWeek: rnd.w || 0, holes: rnd.holes || 0, holesWeek: rnd.holesW || 0,
+      shots: shots.n || 0, longDriveWeek: shots.longW || null, longDrive: shots.longAll || null,
+      birdies, birdiesWeek: birdiesW, eagles, aces,
+      coursesWeek: cw.results, coursesAll: ca.results,
+      days: Array.from({ length: 14 }, (_, i) => dm.get(today - 13 + i) || 0)
+    } };
+  }
+  const out = { ...commCache.data, at: commCache.at };
+  const id = url.searchParams.get('id');
+  if (id) { const r = await env.DB.prepare('SELECT count(*) AS n FROM profiles WHERE created <= (SELECT created FROM profiles WHERE id = ?)').bind(id).first(); if (r && r.n) { out.you = r.n; out.golfers = Math.max(out.golfers, r.n); } }
+  return json(out);
 }
 
 // ---- Player code + PIN: sign in on another phone and get your profile, bag and history back ----
@@ -382,6 +422,7 @@ export default {
         if (p === '/api/profile/pin' && m === 'POST') return await setPin(req, env);
         if (p === '/api/profile/backup' && m === 'POST') return await saveBackup(req, env);
         if (p === '/api/signin' && m === 'POST') return await signIn(req, env);
+        if (p === '/api/community' && m === 'GET') return await community(env, url);
         if (p === '/api/admin' && m === 'POST') return await adminSummary(req, env);
         if (p === '/api/feedback' && m === 'POST') return await postFeedback(req, env);
         if (p === '/api/feedback/list' && m === 'POST') return await listFeedback(req, env);
