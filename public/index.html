@@ -845,7 +845,7 @@ function applyServer(d){if(!d||!d.round||!round||d.round.code!==round.code||!C)r
   if(sig!==applyServer.last){applyServer.last=sig;if(tab==='card'&&$('#modal').hidden)renderCard();render()}}
 async function inviteFriends(){track('invite');if(!PROF||!PROF.id){toast('Set up your profile first');openProfile(true);return}
   try{loading(true,'Creating round…');const code=await ensureServerRound();loading(false);if(!code)return;renderCard();
-    const url=location.origin+'/#join='+code,text='Join my round at '+C.name+' on Pin High (code '+code+')';
+    const url=location.origin+'/'+(PROF&&PROF.id?'?ref='+PROF.id.slice(0,8):'')+'#join='+code,text='Join my round at '+C.name+' on Pin High (code '+code+')';
     if(navigator.share){try{await navigator.share({title:'Pin High',text,url})}catch(e){}}else{try{await navigator.clipboard.writeText(text+' '+url);toast('Invite link copied')}catch(e){toast('Code: '+code)}}}
   catch(e){loading(false);toast(e.message)}}
 async function addGuest(name){if(!name){toast('Type a name first');return}const n=C?C.holes.length:18;
@@ -889,7 +889,7 @@ function showSummary(r,fromHistory){if(!r)return;const st=recStats(r),skinsTxt=(
    ${skinsTxt?`<p class="sub" style="margin-top:8px">Skins: ${skinsTxt}</p>`:''}
    <h3>Post to GHIN</h3><p class="sub">GHIN doesn't let outside apps post scores, so this copies your hole-by-hole card and opens GHIN, where you post it as usual.${r.posted?' <b>Marked as posted.</b>':''}</p>
    <pre style="background:rgba(255,255,255,.06);border-radius:12px;padding:12px;font:13px/1.5 ui-monospace,Menlo,monospace;white-space:pre-wrap;margin:0 0 10px">${esc(ghinText(r))}</pre>
-   <div class="acts"><button class="btn" id="smShare">Share</button><a class="btn primary" id="smGhin" href="https://www.ghin.com/login" target="_blank" rel="noopener">Copy &amp; open GHIN</a></div>
+   <div class="acts"><button class="btn" id="smShare">Share score</button><a class="btn primary" id="smGhin" href="https://www.ghin.com/login" target="_blank" rel="noopener">Copy &amp; open GHIN</a></div>
    ${fromHistory?`<div class="acts"><button class="btn" id="smPosted">${r.posted?'Mark not posted':'Mark as posted'}</button><button class="btn red" id="smDel">Delete</button></div>`:''}${sup}`,m=>{
     const txt=ghinText(r);
     m.querySelector('#smGhin').addEventListener('click',()=>{track('ghin');try{navigator.clipboard.writeText(txt)}catch(e){}setPosted(r.id,true)});
@@ -898,6 +898,14 @@ function showSummary(r,fromHistory){if(!r)return;const st=recStats(r),skinsTxt=(
     const db=m.querySelector('#smDel');if(db)db.onclick=e=>{const b=e.currentTarget;if(b.dataset.c){LS.set('history',LS.get('history',[]).filter(x=>x.id!==r.id));closeModal()}else{b.dataset.c=1;b.textContent='Tap again to delete'}}})}
 function setPosted(id,v){const h=LS.get('history',[]);const x=h.find(y=>y.id===id);if(x){x.posted=v;LS.set('history',h)}}
 function pastHtml(){const h=LS.get('history',[]);if(!h.length)return '';return `<h3>Past rounds</h3><div class="box">${h.slice(0,12).map(r=>{const st=recStats(r);return `<div class="row" data-past="${esc(r.id)}"><div class="grow">${esc(r.courseName)}<small>${new Date(r.start).toLocaleDateString(undefined,{month:'short',day:'numeric'})} · ${st.holes} holes${r.posted?' · posted':''}</small></div><b class="num" style="font-size:22px">${st.tot}</b><span class="mutetxt" style="width:3.2em;text-align:right">${tpTxt(st.tp)}</span></div>`}).join('')}</div>`}
+
+/* ---------- sharing the app ---------- */
+const appLink=()=>location.origin+'/'+(PROF&&PROF.id?'?ref='+PROF.id.slice(0,8):'');
+const SHARE_TXT='Pin High: free golf GPS for Charlotte. Live yardages, plays-like with elevation and wind, a live group scorecard and skins. No ads. Open it in Safari, then Share → Add to Home Screen.';
+async function shareApp(){track('share',{what:'app'});const url=appLink();try{if(navigator.share){await navigator.share({title:'Pin High',text:SHARE_TXT,url});return}await navigator.clipboard.writeText(SHARE_TXT+' '+url);toast('Link copied. Paste it anywhere.')}catch(e){}}
+let qrLib=null;function loadQR(){return qrLib||(qrLib=new Promise((ok,no)=>{const sc=document.createElement('script');sc.src='https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js';sc.onload=ok;sc.onerror=no;document.head.appendChild(sc)}))}
+async function showQR(){track('share',{what:'qr'});modal(`<div class="mhead"><b>Scan to get Pin High</b><button data-x>Done</button></div><p class="sub">Have your buddy point their camera here. It opens straight in Safari.</p><div id="qrBox" style="background:#fff;border-radius:18px;padding:18px;display:grid;place-items:center;margin:6px auto 10px;width:min(300px,100%);aspect-ratio:1"></div><p class="sub" style="text-align:center;word-break:break-all">${esc(appLink())}</p><div class="acts" style="grid-template-columns:1fr"><button class="btn primary" id="qrShare">Send the link instead</button></div>`,m=>{m.querySelector('#qrShare').onclick=()=>{closeModal();shareApp()}});
+  try{await loadQR();const box=$('#qrBox');if(!box)return;box.innerHTML='';new QRCode(box,{text:appLink(),width:256,height:256,colorDark:'#0a130e',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M})}catch(e){const box=$('#qrBox');if(box)box.innerHTML='<p style="color:#333">Couldn\'t draw the code. Use "Send the link" instead.</p>'}}
 
 /* ---------- feedback ---------- */
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
@@ -947,6 +955,7 @@ function renderBag(){const p=$('#pBag');const st={};shotLog.forEach(s=>{(st[s.c]
 function renderSet(){const p=$('#pSet');const tg=(k,lab,sub)=>`<div class="row"><div class="grow">${lab}<small>${sub}</small></div><button class="tog ${S[k]?'on':''}" data-t="${k}" aria-label="${lab}"></button></div>`;
   const mapped=C?C.holes.filter((b,i)=>H(i).gc).length:0;
   p.innerHTML=`<h2>Setup</h2>
+   <div class="box" style="margin-top:12px;background:rgba(255,210,31,.08);border-color:rgba(255,210,31,.35)"><div class="row"><div class="grow"><b>Share Pin High</b><small>Text it to your group, or show the QR code on the tee</small></div><button class="chip" id="shareApp">Share</button><button class="chip" id="qrApp">QR</button></div></div>
    <h3>You</h3><div class="box"><div class="row"><div class="grow"><b>${PROF?esc(PROF.name):'No profile yet'}</b><small>${PROF?(PROF.hcp!=null?'Handicap '+esc(PROF.hcp):'No handicap set')+(PROF.id?' · synced':' · not synced yet'):'Create one to play with friends and keep stats'}</small></div><button class="chip" id="editP">${PROF?'Edit':'Create'}</button></div><div id="pStats"></div></div>
    <h3>Course</h3><div class="box"><div class="row"><div class="grow"><b>${C?esc(C.name):'None'}</b><small>${C?`${mapped}/${C.holes.length} holes mapped · ${C.osmHoles?'OpenStreetMap':'your mapping'}`:''}</small></div><button class="chip" id="chgC">Change</button></div>
    ${C&&C.tees?`<div class="row"><span class="grow">Tees</span><div class="seg">${Object.keys(C.tees).map(t=>`<button data-tee="${t}" class="${t===S.tee?'on':''}">${t}</button>`).join('')}</div></div>`:''}
@@ -967,6 +976,7 @@ function renderSet(){const p=$('#pSet');const tg=(k,lab,sub)=>`<div class="row">
   p.querySelectorAll('[data-p]').forEach(x=>x.onchange=()=>{S.players[+x.dataset.p]=x.value.trim()||('Player '+(+x.dataset.p+1));saveS();if(round&&round.players.length===S.players.length){round.players=S.players.slice();saveRound()}});
   p.querySelectorAll('[data-pd]').forEach(x=>x.onclick=()=>{S.players.splice(+x.dataset.pd,1);saveS();renderSet()});
   const ap=$('#addP');if(ap)ap.onclick=()=>{S.players.push('Player '+(S.players.length+1));saveS();renderSet();if(round&&round.scores[0].every(v=>v==null)){newRound(true)}};
+  $('#shareApp').onclick=shareApp;$('#qrApp').onclick=showQR;
   $('#hIntro').onclick=()=>openIntro(false);$('#hBug').onclick=()=>openFeedback('bug');$('#hIdea').onclick=()=>openFeedback('idea');const ib=$('#hInbox');if(ib)ib.onclick=openInbox;
   $('#editP').onclick=()=>openProfile(!PROF);loadStats();
   $('#chgC').onclick=()=>{$('#picker').hidden=false};
@@ -1032,7 +1042,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='21';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='22';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
@@ -1042,7 +1052,8 @@ function boot(){if(typeof L==='undefined'){document.body.insertAdjacentHTML('bef
   initMap();$('#rbArcs').classList.toggle('on',S.arcs);renderPicker();startGPS();
   const last=LS.get('last',null),c=last&&LS.get('course.'+last,null);
   if(c){setCourse(c);const pr=PRESETS.find(p=>p.key===c.key);refreshCourse({key:c.key,name:c.name,center:c.center,bb:c.bb,preset:pr},true)}else $('#picker').hidden=false;
-  render();updChips();LS.set('lastOpen',Date.now());track('open',{v:VER,sa:matchMedia('(display-mode: standalone)').matches?1:0,w:innerWidth});setTimeout(flushEv,4000);
+  const rf=new URLSearchParams(location.search).get('ref');if(rf&&!LS.get('ref',null)){LS.set('ref',rf.slice(0,8));try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}}
+  render();updChips();LS.set('lastOpen',Date.now());track('open',{ref:LS.get('ref',null)||undefined,v:VER,sa:matchMedia('(display-mode: standalone)').matches?1:0,w:innerWidth});setTimeout(flushEv,4000);
   const jm=location.hash.match(/join=([A-Za-z0-9]{4,6})/);if(jm){try{history.replaceState(null,'',location.pathname)}catch(e){}joinRound(jm[1])}
   else if(!PROF)setTimeout(()=>LS.get('intro',0)?openProfile(true):openIntro(true),600);else if(!PROF.id)syncProfile();else setTimeout(checkInbox,2500)}
 boot();

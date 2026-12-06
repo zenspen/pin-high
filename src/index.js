@@ -240,7 +240,7 @@ async function adminSummary(req, env) {
   const b = await body(req); const me = await auth(env, b);
   if (!me || !ADMIN_IDS.includes(me.id)) return json({ error: 'Not allowed' }, 403);
   const now = Date.now(), D = 864e5, TZ = 5 * 3600e3, q = (sql, ...a) => env.DB.prepare(sql).bind(...a), all = async (sql, ...a) => (await q(sql, ...a).all()).results, one = (sql, ...a) => q(sql, ...a).first();
-  const [act, prof, newProf, rounds, groups, daily, courses, opens, features, players, recent, platform, fbOpen, versions] = await Promise.all([
+  const [act, prof, newProf, rounds, groups, daily, courses, opens, features, players, recent, platform, fbOpen, versions, referrers] = await Promise.all([
     one(`SELECT count(DISTINCT CASE WHEN at > ? THEN dev END) AS d1, count(DISTINCT CASE WHEN at > ? THEN dev END) AS d7, count(DISTINCT CASE WHEN at > ? THEN dev END) AS d30, count(DISTINCT dev) AS ever FROM events`, now - D, now - 7 * D, now - 30 * D),
     one('SELECT count(*) AS n FROM profiles'),
     one('SELECT count(*) AS n FROM profiles WHERE created > ?', now - 7 * D),
@@ -257,8 +257,9 @@ async function adminSummary(req, env) {
     all(`SELECT e.at, e.course, e.data, p.name FROM events e LEFT JOIN profiles p ON p.id = e.profile WHERE e.kind = 'round_end' ORDER BY e.at DESC LIMIT 120`),
     all(`SELECT coalesce(json_extract(data,'$.sa'), 0) AS homescreen, count(DISTINCT dev) AS devices FROM events WHERE kind = 'open' AND at > ? GROUP BY homescreen`, now - 30 * D),
     one('SELECT count(*) AS n FROM feedback WHERE done = 0'),
-    all(`SELECT json_extract(data,'$.v') AS v, count(DISTINCT dev) AS devices FROM events WHERE kind = 'open' AND at > ? GROUP BY v ORDER BY v DESC`, now - 7 * D)]);
-  return json({ at: now, act, profiles: prof.n, newProfiles: newProf.n, rounds, groups, daily, courses, opens, features, players, recent, platform, feedbackOpen: fbOpen.n, versions });
+    all(`SELECT json_extract(data,'$.v') AS v, count(DISTINCT dev) AS devices FROM events WHERE kind = 'open' AND at > ? GROUP BY v ORDER BY v DESC`, now - 7 * D),
+    all(`SELECT r.ref, (SELECT name FROM profiles WHERE substr(id,1,8) = r.ref) AS name, r.golfers FROM (SELECT json_extract(data,'$.ref') AS ref, count(DISTINCT dev) AS golfers FROM events WHERE kind = 'open' AND json_extract(data,'$.ref') IS NOT NULL GROUP BY ref) r ORDER BY r.golfers DESC LIMIT 30`)]);
+  return json({ at: now, act, profiles: prof.n, newProfiles: newProf.n, rounds, groups, daily, courses, opens, features, players, recent, platform, feedbackOpen: fbOpen.n, versions, referrers });
 }
 
 // ---- Feedback: bugs and feature ideas, readable by the app owner ----
