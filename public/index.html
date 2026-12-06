@@ -325,7 +325,7 @@ textarea{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rgba(2
   <p>Live GPS yardages to the front, middle and back, plus what each shot really plays with elevation, wind and temperature. No ads.</p>
   <div id="presetList"></div>
   <h3 style="margin:22px 0 8px;font-size:13px;color:var(--mute)">Anywhere else</h3><button class="course" id="nearBtn"><b>Courses near me</b><small>Any course on the map, anywhere</small></button>
-  <form class="sform" id="searchF"><input id="searchQ" placeholder="Search any course" autocomplete="off"><button>Go</button></form>
+  <form class="sform" id="searchF"><input id="searchQ" placeholder="Search any course, anywhere" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button>Go</button></form>
   <div id="results"></div>
   <p class="fine">Course maps © OpenStreetMap contributors (ODbL). Imagery © Esri, Maxar, Earthstar Geographics. Elevation: USGS 3DEP, Open-Meteo. Weather: Open-Meteo.</p>
 </div>
@@ -1240,6 +1240,7 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 /* ---------- what's new ---------- */
 const CHANGES=[
+ {v:'37',d:'Dec 6, 2026',t:'Course search as you type',i:['Course suggestions appear as you type, for any course in the world, with the nearest ones first','Shows the town, state and how far away each course is']},
  {v:'36',d:'Dec 6, 2026',t:'Game modes',i:['Pick a game on the Scorecard: stroke play, Stableford, skins, match play, Nassau, best ball, scramble or wolf','Gross or net. Net uses everyone\'s handicap and the hole handicaps, and head-to-head games play off the low man','Wolf: the wolf rotates every hole and picks a partner (or goes lone or blind) right from the Play screen','Scramble: enter one score per team and teammates fill in automatically. Scramble rounds don\'t count toward your handicap','Optional stakes: Pin High does the math and shows who owes who','Group rounds share the game, so everyone sees the same standings live']},
  {v:'34',d:'Dec 6, 2026',t:'Easier to switch courses',i:['Tap the hole number on Play to jump holes or switch courses','Opening the app away from the course takes you to the course list instead of an old preview','Tap the Preview or GPS chip to see what mode you\'re in','The demo hole is always one tap away on the course list','The tab bar stays on the course list, so Bag, Stats and Setup are always reachable','The course list shows Continue your round only when you\'re actually mid-round']},
  {v:'32',d:'Dec 6, 2026',t:'Map fix',i:['The line to the hole, green outline and hazard lines now stay locked to the map while you pinch-zoom or rotate with two fingers']},
@@ -1423,14 +1424,28 @@ $('#nearBtn').onclick=()=>{loading(true,'Finding courses near you…');navigator
   try{const j=await overpass(`[out:json][timeout:25];(way["leisure"="golf_course"](around:15000,${c[0]},${c[1]});relation["leisure"="golf_course"](around:15000,${c[0]},${c[1]}););out tags bb;`);
     const items=(j.elements||[]).filter(e=>e.bounds&&e.tags&&e.tags.name).map(e=>({...e,center:{lat:(e.bounds.minlat+e.bounds.maxlat)/2,lon:(e.bounds.minlon+e.bounds.maxlon)/2}})).map(e=>({key:'osm-'+e.type[0]+e.id,name:e.tags.name,center:[e.center.lat,e.center.lon],bb:e.bounds?[e.bounds.minlat,e.bounds.minlon,e.bounds.maxlat,e.bounds.maxlon]:null,d:dist(c,[e.center.lat,e.center.lon])})).sort((a,b)=>a.d-b.d).slice(0,15);
     items.forEach(i=>i.sub=(i.d/1609.34).toFixed(1)+' mi away');resultList(items)}catch(e){toast('Course search is busy. Try again.')}loading(false)},()=>{loading(false);toast('Location needed for nearby courses')},{enableHighAccuracy:false,timeout:12000})};
-$('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.trim();if(!q)return;loading(true,'Searching…');
-  try{const r=await fetchT('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=12&q='+encodeURIComponent(q),{headers:{'Accept-Language':'en'}},12000);const j=await r.json();
-    let items=j.filter(x=>x.type==='golf_course'||/golf/i.test(x.display_name));if(!items.length)items=j;
-    resultList(items.map(x=>({key:'osm-'+(x.osm_type||'x')[0]+x.osm_id,name:x.name||x.display_name.split(',')[0],sub:x.display_name.split(',').slice(1,4).join(','),center:[+x.lat,+x.lon],bb:x.boundingbox?[+x.boundingbox[0],+x.boundingbox[2],+x.boundingbox[1],+x.boundingbox[3]]:null})))}catch(err){toast('Search failed. Check signal.')}loading(false)};
+/* course search: suggestions as you type (Photon, golf courses only, nearest first), Nominatim as a fallback on Go */
+let acSeq=0,acT=0;
+async function photon(q){const P=me.pos||(C&&C.center);const u='https://photon.komoot.io/api/?limit=10&lang=en&osm_tag=leisure:golf_course&q='+encodeURIComponent(q)+(P?`&lat=${P[0].toFixed(3)}&lon=${P[1].toFixed(3)}&location_bias_scale=0.3`:'');
+  const r=await fetchT(u,{},8000);if(!r.ok)throw new Error('photon');const j=await r.json();
+  return (j.features||[]).filter(f=>f.properties&&f.properties.name).map(f=>{const p=f.properties,c=[f.geometry.coordinates[1],f.geometry.coordinates[0]],x=p.extent;
+    const place=[p.city||p.county,p.state,p.country&&p.country!=='United States'?p.country:null].filter(Boolean).join(', ');const d=me.pos?dist(me.pos,c):null;
+    return {key:'osm-'+String(p.osm_type||'x').toLowerCase()[0]+p.osm_id,name:p.name,center:c,bb:x?[x[3],x[0],x[1],x[2]]:null,sub:[place,d!=null?(d/1609.34<100?(d/1609.34).toFixed(d<16000?1:0):Math.round(d/1609.34).toLocaleString())+' mi':null].filter(Boolean).join(' · ')}})}
+function localHits(q){const t=q.toLowerCase();return PRESETS.filter(p=>p.name.toLowerCase().includes(t)||(p.city||'').toLowerCase().includes(t)).map(p=>({key:p.key,name:p.name,center:p.center,sub:(p.city||'')+' · scorecard loaded'}))}
+function mergeHits(a,b){const out=[...a];b.forEach(x=>{if(!out.some(y=>y.key===x.key||(y.name.toLowerCase()===x.name.toLowerCase()&&dist(y.center,x.center)<3000)))out.push(x)});return out.slice(0,10)}
+$('#searchQ').addEventListener('input',()=>{const q=$('#searchQ').value.trim();clearTimeout(acT);const seq=++acSeq;
+  if(q.length<2){$('#results').innerHTML='';return}const loc=localHits(q);if(loc.length)resultList(loc);
+  if(q.length<3)return;acT=setTimeout(async()=>{try{const hits=await photon(q);if(seq!==acSeq)return;const all=mergeHits(loc,hits);if(all.length)resultList(all);else $('#results').innerHTML='<p class="sub">No golf courses match yet. Keep typing.</p>'}catch(e){}},250)});
+$('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.trim();if(!q)return;acSeq++;$('#searchQ').blur();loading(true,'Searching…');
+  try{let items=[];try{items=await photon(q)}catch(e){}
+    if(!items.length){const r=await fetchT('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=12&q='+encodeURIComponent(q),{headers:{'Accept-Language':'en'}},12000);const j=await r.json();
+      const it=j.filter(x=>x.type==='golf_course'||(x.category==='leisure'&&/golf/i.test(x.name||'')));
+      items=it.map(x=>({key:'osm-'+(x.osm_type||'x')[0]+x.osm_id,name:x.name||x.display_name.split(',')[0],sub:x.display_name.split(',').slice(1,4).join(','),center:[+x.lat,+x.lon],bb:x.boundingbox?[+x.boundingbox[0],+x.boundingbox[2],+x.boundingbox[1],+x.boundingbox[3]]:null}))}
+    resultList(mergeHits(localHits(q),items))}catch(err){toast('Search failed. Check signal.')}loading(false)};
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='36';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='37';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
