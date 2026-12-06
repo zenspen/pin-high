@@ -599,7 +599,11 @@ function clubFor(yds){const cl=S.clubs.slice().sort((a,b)=>a[1]-b[1]);if(!cl.len
 /* ---------- map ---------- */
 let map,hasRot=false,rotSign=0,viewH=0,gStatic,gDyn,meMk,accC,tgtMk;
 function initMap(){
-  map=L.map('map',{zoomControl:false,zoomSnap:0,zoomDelta:.5,wheelPxPerZoomLevel:90,maxZoom:21,rotate:true,touchRotate:true,shiftKeyRotate:false,rotateControl:false,bearing:0,tap:false,inertia:true,attributionControl:true});
+  map=L.map('map',{zoomControl:false,zoomSnap:0,zoomDelta:.5,wheelPxPerZoomLevel:90,maxZoom:21,rotate:true,touchRotate:true,shiftKeyRotate:false,rotateControl:false,bearing:0,tap:false,inertia:true,attributionControl:true,renderer:L.svg({padding:1})});
+  /* keep lines and green outlines glued to the map during pinch-zoom and two-finger rotate:
+     the rotate gesture moves the map without the usual zoom animation, so redraw the vector layer each frame,
+     and draw a wide margin so rotated corners aren't clipped */
+  {const vr=map.options.renderer;let rf=0;const glue=()=>{if(rf||map._animatingZoom)return;rf=requestAnimationFrame(()=>{rf=0;try{if(vr._map&&!map._animatingZoom)vr._reset()}catch(e){}})};map.on('zoom rotate',glue);map.on('zoomend moveend rotateend',()=>{try{vr._map&&vr._reset()}catch(e){}})}
   map.attributionControl.setPrefix(false);
   L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxNativeZoom:19,maxZoom:21,attribution:'Imagery © Esri, Maxar · Map © OpenStreetMap',keepBuffer:4}).addTo(map);
   map.setView([35.1748,-80.9107],15);
@@ -1126,6 +1130,7 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 /* ---------- what's new ---------- */
 const CHANGES=[
+ {v:'32',d:'Dec 6, 2026',t:'Map fix',i:['The line to the hole, green outline and hazard lines now stay locked to the map while you pinch-zoom or rotate with two fingers']},
  {v:'31',d:'Dec 6, 2026',t:'Easier to read in the sun',i:['Glance is brighter and higher contrast, so you can read it in full sun','A big play/pause button for your music on glance','Wind on glance is now an arrow with a wiggling tail: it points where the wind is going, and wiggles faster the harder it blows','Turn your phone sideways for a landscape glance: big number on the left, front, back, plays-like and wind on the right','Bunker and water yardages now sit off to the side with lines to the front and back edges, so they don\'t cover the fairway']},
  {v:'30',d:'Dec 6, 2026',t:'Glance, cleaned up',i:['Pause and play your Radio Paradise music right from glance','Glance is yardage-only by default. Want to score from glance? Turn on Score dial on glance in Setup','The dial now shows which hole it scores, and says not scored until you roll it']},
  {v:'29',d:'Dec 5, 2026',t:'Pin High Charlotte',i:['A new Charlotte view in Stats: how many golfers are on Pin High, who\'s out on a course right now, this week\'s rounds and birdies, and where Charlotte is playing','Get your golfer number, and watch the count climb toward the next milestone','Just totals. No names, nothing public about you','Tap Pin High Charlotte on the course list to peek any time']},
@@ -1311,7 +1316,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='31';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='32';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
