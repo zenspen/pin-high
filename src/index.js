@@ -222,7 +222,7 @@ async function putOSM(req, env, key) {
 }
 
 // ---- Usage analytics: phones batch small events; the owner reads them in the admin dashboard ----
-const EV_KINDS = new Set(['open', 'signup', 'course', 'round_start', 'round_end', 'glance', 'shot', 'invite', 'join', 'map_edit', 'map_reset', 'feedback', 'tip', 'ghin', 'share', 'north', 'pin']);
+const EV_KINDS = new Set(['open', 'signup', 'course', 'round_start', 'round_end', 'glance', 'shot', 'invite', 'join', 'map_edit', 'map_reset', 'feedback', 'tip', 'ghin', 'share', 'north', 'pin', 'radio', 'editor']);
 async function postEvents(req, env) {
   let b = await body(req); if (!b) { try { b = JSON.parse(await req.text()); } catch { } }
   if (!b || !Array.isArray(b.ev)) return json({ error: 'Bad request' }, 400);
@@ -285,8 +285,8 @@ async function listFeedback(req, env) {
 // Shared hole map per course: tee spot, green center and green outline. Newest edit wins; everyone gets it.
 const pt = v => Array.isArray(v) && v.length === 2 && v.every(Number.isFinite) && Math.abs(v[0]) <= 90 && Math.abs(v[1]) <= 180 ? [+v[0].toFixed(7), +v[1].toFixed(7)] : null;
 async function getMap(env, course) {
-  const rows = (await env.DB.prepare('SELECT hole, tee, gc, gp, by_name, updated, auto, cleared FROM course_holes WHERE course = ?').bind(course).all()).results;
-  return json({ holes: rows.map(r => ({ hole: r.hole, tee: JSON.parse(r.tee || 'null'), gc: JSON.parse(r.gc || 'null'), gp: JSON.parse(r.gp || 'null'), by: r.by_name, updated: r.updated, auto: r.auto ? 1 : 0, cleared: r.cleared || 0 })) });
+  const rows = (await env.DB.prepare('SELECT hole, tee, gc, gp, by_name, updated, auto, cleared, tf FROM course_holes WHERE course = ?').bind(course).all()).results;
+  return json({ holes: rows.map(r => ({ hole: r.hole, tee: JSON.parse(r.tee || 'null'), gc: JSON.parse(r.gc || 'null'), gp: JSON.parse(r.gp || 'null'), by: r.by_name, updated: r.updated, auto: r.auto ? 1 : 0, cleared: r.cleared || 0, tf: r.tf ? 1 : 0 })) });
 }
 async function putMap(req, env, course) {
   const b = await body(req);
@@ -318,13 +318,13 @@ async function putMap(req, env, course) {
       continue;
     }
     const up = Math.min(num(it.updated, 0, 9e15) || Date.now(), Date.now() + 60000);
-    stmts.push(env.DB.prepare(`INSERT INTO course_holes (course, hole, tee, gc, gp, by_id, by_name, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    stmts.push(env.DB.prepare(`INSERT INTO course_holes (course, hole, tee, gc, gp, by_id, by_name, updated, tf) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
       ON CONFLICT(course, hole) DO UPDATE SET tee = COALESCE(excluded.tee, course_holes.tee),
         gc = CASE WHEN excluded.gc IS NULL THEN course_holes.gc ELSE excluded.gc END,
         gp = CASE WHEN excluded.gc IS NULL THEN course_holes.gp ELSE excluded.gp END,
-        by_id = excluded.by_id, by_name = excluded.by_name, updated = excluded.updated, auto = 0
+        by_id = excluded.by_id, by_name = excluded.by_name, updated = excluded.updated, auto = 0, tf = excluded.tf
       WHERE excluded.updated > course_holes.updated`)
-      .bind(course, hole, tee && JSON.stringify(tee), gc && JSON.stringify(gc), gp && JSON.stringify(gp), me.id, me.name, up));
+      .bind(course, hole, tee && JSON.stringify(tee), gc && JSON.stringify(gc), gp && JSON.stringify(gp), me.id, me.name, up, it.tf ? 1 : 0));
   }
   if (stmts.length) await env.DB.batch(stmts);
   return getMap(env, course);

@@ -216,6 +216,16 @@ textarea{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rgba(2
 .course .dist{float:right;color:var(--mute);font-size:13px;font-weight:600}
 .course.hero .dist{color:#3b3a17}
 .fbi{border-bottom:1px solid rgba(255,255,255,.07);padding:10px 0}.fbi b{font-size:13px}.fbi p{margin:4px 0 0;white-space:pre-wrap}.fbi.done{opacity:.45}
+#cardIn .edh{display:flex;align-items:center;gap:10px}
+#cardIn .edh small{display:block;color:var(--mute);font-size:12.5px}
+.e18{display:grid;grid-template-columns:repeat(9,minmax(0,1fr));gap:5px;margin-top:10px}
+.e18 button{height:34px;border-radius:9px;font:700 16px "Barlow Condensed",sans-serif;border:1.5px solid transparent}
+.e18 .ok{background:rgba(94,224,138,.2);color:#bff2cf}.e18 .auto{background:rgba(255,210,31,.16);color:#ffe27a}.e18 .miss{background:rgba(255,93,80,.18);color:#ffb2ab}
+.e18 .cur{border-color:#fff}
+.rpc{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:rgba(255,255,255,.06);border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin-top:8px}
+.rpc.on{border-color:var(--flag);background:rgba(255,210,31,.1)}
+.rpc small{display:block;color:var(--mute);font-size:12.5px;margin-top:1px}
+.rpi{width:34px;height:34px;border-radius:50%;background:var(--flag);color:#141a0e;display:grid;place-items:center;font-size:13px;font-weight:800;flex:none}
 #gBody{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px}
 #gDial{position:absolute;right:0;bottom:0;width:190px;height:190px;touch-action:none;opacity:.8;transition:opacity .5s}
 #gDial.act{opacity:1;transition:opacity .1s}
@@ -250,6 +260,7 @@ textarea{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rgba(2
   <button class="rb" id="rbNorth" aria-label="North up or hole up"><svg viewBox="0 0 24 24" id="needle" style="transition:transform .3s"><path d="M12 3l3.5 9h-7z" fill="currentColor" stroke="none"/><path d="M12 21l-3.5-9h7z" stroke-width="1.6"/></svg></button>
   <button class="rb" id="rbPin" aria-label="Move pin">PIN</button>
   <button class="rb" id="rbArcs" aria-label="Distance arcs"><svg viewBox="0 0 24 24"><path d="M4 20a16 16 0 0 1 16 0M7 14a10 10 0 0 1 10 0M10 8.5a4 4 0 0 1 4 0"/></svg></button>
+  <button class="rb" id="rbRadio" aria-label="Radio Paradise"><svg viewBox="0 0 24 24"><path d="M9 18V5l11-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="17" cy="16" r="3"/></svg></button>
   <button class="rb" id="rbEdit" aria-label="Map this hole"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
 </div>
 <div id="banner" hidden></div>
@@ -465,7 +476,7 @@ async function resetHole(n){track('map_reset',{hole:n});delete OV[n];LS.set('ove
   try{const d=await api('course/'+encodeURIComponent(C.key)+'/map',{items:[{hole:n,reset:1}]});mergeMap(d.holes,false);const pre=C.key+':'+n+':';[...autoSent].forEach(k=>{if(k.startsWith(pre))autoSent.delete(k)});pushMap();toast('Hole '+n+' reset to auto for everyone')}catch(e){toast('Reset here. It\'ll reset for everyone once you have signal.')}}
 function touchOV(n){const o=OV[n];if(!o)return;track('map_edit',{hole:+n});o.updated=Date.now();o.dirty=1;delete o.auto;LS.set('over.'+C.key,OV);clearTimeout(touchOV.t);touchOV.t=setTimeout(pushMap,800)}
 let mapBusy=false;const autoSent=new Set();
-async function pushMap(){if(!C||!PROF||!PROF.id||mapBusy)return;const key=C.key;const items=Object.entries(OV).filter(([n,o])=>o&&o.dirty&&!o.auto).map(([n,o])=>({hole:+n,tee:o.tee||null,gc:o.gc||null,gp:o.gp||null,updated:o.updated}));
+async function pushMap(){if(!C||!PROF||!PROF.id||mapBusy)return;const key=C.key;const items=Object.entries(OV).filter(([n,o])=>o&&o.dirty&&!o.auto).map(([n,o])=>({hole:+n,tf:o.tf?1:0,tee:o.tee||null,gc:o.gc||null,gp:o.gp||null,updated:o.updated}));
   Object.entries(OV).forEach(([n,o])=>{if(o&&o.auto&&o.gc){const k=key+':'+n+':'+o.gc.join(',');if(!autoSent.has(k)){autoSent.add(k);items.push({hole:+n,tee:o.tee||null,gc:o.gc,gp:o.gp||null,auto:1})}}});
   if(!items.length)return;mapBusy=true;try{const d=await api('course/'+encodeURIComponent(key)+'/map',{items});if(C&&C.key===key){items.forEach(it=>{if(it.auto)return;const o=OV[it.hole];if(o&&o.updated===it.updated)delete o.dirty});mergeMap(d.holes,false)}}catch(e){}mapBusy=false}
 async function pullMap(force){if(!C)return;const key=C.key;try{const r=await fetchT('/api/course/'+encodeURIComponent(key)+'/map',{cache:'no-store'},10000);if(!r.ok)return;const d=await r.json();if(C&&C.key===key)mergeMap(d.holes,force)}catch(e){}pushMap()}
@@ -476,7 +487,7 @@ function mergeMap(list,force){if(!Array.isArray(list)||!C)return;let changed=[],
     if(r.auto){if(!OV[r.hole]&&!C.holes[r.hole-1].gc&&r.gc){OV[r.hole]={tee:r.tee||null,gc:r.gc,gp:r.gp||null,auto:1,shared:1};changed.push(r)}return}
     if(o&&!o.auto&&o.dirty&&(o.updated||0)>=r.updated)return;
     if(!force&&o&&!o.auto&&(o.updated||0)>=r.updated)return;
-    const nw={tee:r.tee||(o&&o.tee)||null,gc:r.gc||(o&&o.gc)||null,gp:r.gc?r.gp:((o&&o.gp)||null),updated:r.updated,by:r.by};
+    const nw={tee:r.tee||(o&&o.tee)||null,gc:r.gc||(o&&o.gc)||null,gp:r.gc?r.gp:((o&&o.gp)||null),updated:r.updated,by:r.by,tf:r.tf?1:0};
     if(!nw.gc&&!nw.tee)return;if(o&&!o.auto&&JSON.stringify([o.tee,o.gc,o.gp])===JSON.stringify([nw.tee,nw.gc,nw.gp])){o.updated=r.updated;return}
     OV[r.hole]=nw;changed.push(r)});
   if(!changed.length)return;LS.set('over.'+C.key,OV);hzCache={};autoMap();
@@ -509,7 +520,7 @@ function teeFor(i,h){if(!C.tees||!C.tees[S.tee]||!C.teeBoxes||!C.teeBoxes.length
   const y=C.tees[S.tee][i]/YD;let best=null,be=1e9;for(const t of C.teeBoxes){if(h.tee&&dist(t,h.tee)>220)continue;const e=Math.abs(dist(t,h.gc)-y);if(e<be){be=e;best=t}}
   return teeC[k]=(best&&be<Math.max(20,.06*y))?best:null}
 function H(i=hi){let h=H0(i);if(h.gp){const sm=smooth(h.gp);if(sm!==h.gp)h={...h,gp:sm}}
-  const o=OV[C.holes[i].n];if(!(o&&!o.auto&&o.tee)){const t=teeFor(i,h);if(t&&(!h.tee||dist(t,h.tee)>2)){h={...h,tee:t};if(h.line&&h.line.length>1)h.line=[t,...h.line.slice(1)]}}return h}
+  const o=OV[C.holes[i].n];if(!(o&&!o.auto&&o.tee&&!o.tf)){const t=teeFor(i,h);if(t&&(!h.tee||dist(t,h.tee)>2)){h={...h,tee:t};if(h.line&&h.line.length>1)h.line=[t,...h.line.slice(1)]}}return h}
 function H0(i){const b=C.holes[i];const o=OV[b.n];if(!o)return b;const h={...b};if(o.tee)h.tee=o.tee;if(o.gc){h.gc=o.gc;h.gp=o.gp||null}
   if(b.line&&b.line.length>2){h.line=b.line.slice();if(o.tee)h.line[0]=o.tee;if(o.gc)h.line[h.line.length-1]=o.gc}else h.line=h.tee&&h.gc?[h.tee,h.gc]:null;return h}
 function holeYds(h){if(C.tees&&C.tees[S.tee])return C.tees[S.tee][h.n-1]*(S.units==='yd'?1:1/YD);return h.line?lineLen(h.line)*U():null}
@@ -582,7 +593,7 @@ function drawHole(reframe){if(!C||!map)return;gStatic.clearLayers();target=null;
   if(h.line)L.polyline(h.line,{color:'#fff',weight:2,opacity:.55,dashArray:'4 8',interactive:false}).addTo(gStatic);
   if(h.gp)L.polygon(h.gp,{color:'#fff',weight:1.6,opacity:.85,fill:false,interactive:false}).addTo(gStatic);
   if(h.tee)L.circleMarker(h.tee,{radius:5,color:'#fff',weight:2,fillColor:'#2a6',fillOpacity:1,interactive:false}).addTo(gStatic);
-  if(editing||pinMode)C.greens.forEach((g,k)=>{const hot=editing&&editing.cands&&editing.cands.includes(k);L.polygon(smooth(g),{color:hot?'#ffd21f':'#fff',weight:hot?3:1,opacity:hot?1:.45,fillOpacity:hot?.22:.04,interactive:false}).addTo(gStatic)});
+  if(editing||pinMode||ED)C.greens.forEach((g,k)=>{const hot=editing&&editing.cands&&editing.cands.includes(k);L.polygon(smooth(g),{color:hot?'#ffd21f':'#fff',weight:hot?3:1,opacity:hot?1:.45,fillOpacity:hot?.22:.04,interactive:false}).addTo(gStatic)});
   updHeader();if(preview&&(!virt||reframe&&!editing)){virt=h.tee||(h.gc?dest(h.gc,180,150):C.center);updPlayerElev()}if(reframe)frame(true);render()}
 function onMapClick(e){const p=[e.latlng.lat,e.latlng.lng];if(editing)return editClick(p);
   const h=H();if(pinMode){if(!h.gc)return;const ok=h.gp?inPoly(p,h.gp)||dist(p,h.gc)<12:dist(p,h.gc)<30;if(!ok){toast('Tap on the green to place the pin');return}round.pins[h.n]=p;saveRound();track('pin');pinMode=false;$('#rbPin').classList.remove('on');drawHole(false);toast('Pin set for hole '+h.n,'Reset',()=>{delete round.pins[h.n];saveRound();drawHole(false)});return}
@@ -616,6 +627,7 @@ function adjChips(pl){return pl.parts.map(p=>{const v=(p.a>=0?'+':'')+Math.round
   if(p.k==='w'){const hw=Math.round(Math.abs(p.head));const dir=p.head>=0?'into':'down';const cr=Math.round(Math.abs(p.cross));const aim=Math.round(p.aim);return `<span>${hw?hw+' mph '+dir:'cross'} <b>${v}</b></span>`+(cr>=3&&aim>=2?`<span>${p.cross>0?'R→L':'L→R'} ${cr} mph · aim <b>${aim} ${p.cross>0?'R':'L'}</b></span>`:'')}
   return `<span>${Math.round(p.t)}°F <b>${v}</b></span>`}).join('')}
 function drawCard(){const el=$('#cardIn');if(!C){el.innerHTML='<div class="empty"><b>No course loaded</b>Pick one in Setup.</div>';return}
+  if(ED){el.innerHTML=editorPanel();document.documentElement.style.setProperty('--card',($('#card').offsetHeight+56)+'px');return}
   const h=H(),P=pos(),G=pinOf(h)||h.gc;let html='';
   if(!h.gc){html=`<div class="empty"><b>Hole ${h.n} isn't mapped yet</b>Standing on the tee? One tap and the app finds the green from the scorecard yardage.</div><div class="acts"><button class="btn primary" data-a="qtee">I'm on the tee</button><button class="btn" data-a="edit">Map on satellite</button></div>`}
   else if(!P){html=`<div class="empty"><b>Waiting for GPS…</b>Allow location for live yardages.</div><div class="acts"><button class="btn" data-a="preview">Preview mode</button>${stepper(h)}</div>`}
@@ -637,6 +649,7 @@ function stepper(h){const v=round&&round.scores[0][h.n-1];return `<div class="st
 function stepScore(d){if(!round)return;const h=H(),i=h.n-1,a=round.scores[0];if(d===0){if(a[i]==null)a[i]=h.par;else{openScore(hi);return}}else a[i]=a[i]==null?h.par+d:Math.max(1,a[i]+d);hapt();markScore(0,i);saveRound();render()}
 function scoreBtn(h){const v=round&&round.scores[0][h.n-1];return v?'Score · '+v:'Enter score'}
 $('#cardIn').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+  if(a==='edh'){setHole(+b.dataset.i);return}if(a==='edok'){confirmHole();return}if(a==='edtee'){startEdit({only:'tee'});return}if(a==='edgreen'){startEdit({only:'green'});return}if(a==='edfull'){startEdit();return}if(a==='edreset'){resetHole(H().n);return}if(a==='edx'){exitEditor();return}
   if(a==='edit')startEdit();else if(a==='qtee')quickTee();else if(a==='score')openScore(hi);else if(a==='preview')enterPreview(true);else if(a==='shot')shotTap();else if(a==='sm')stepScore(-1);else if(a==='sp')stepScore(1);else if(a==='sv')stepScore(0);else if(a==='glance')setGlance(true)});
 
 /* ---------- glance mode ---------- */
@@ -702,6 +715,7 @@ $('#rbNorth').onclick=()=>{S.northUp=!S.northUp;track('north',{on:S.northUp?1:0}
 $('#rbPin').onclick=()=>{pinMode=!pinMode;$('#rbPin').classList.toggle('on',pinMode);drawHole(false);if(pinMode)toast('Tap the pin location on the green')};
 $('#rbArcs').onclick=()=>{S.arcs=!S.arcs;saveS();$('#rbArcs').classList.toggle('on',S.arcs);render()};
 $('#rbEdit').onclick=()=>startEdit();
+$('#rbRadio').onclick=()=>openRadio();
 
 /* ---------- GPS ---------- */
 function startGPS(){if(!('geolocation' in navigator)){enterPreview(false);return}
@@ -907,6 +921,38 @@ let qrLib=null;function loadQR(){return qrLib||(qrLib=new Promise((ok,no)=>{cons
 async function showQR(){track('share',{what:'qr'});modal(`<div class="mhead"><b>Scan to get Pin High</b><button data-x>Done</button></div><p class="sub">Have your buddy point their camera here. It opens straight in Safari.</p><div id="qrBox" style="background:#fff;border-radius:18px;padding:18px;display:grid;place-items:center;margin:6px auto 10px;width:min(300px,100%);aspect-ratio:1"></div><p class="sub" style="text-align:center;word-break:break-all">${esc(appLink())}</p><div class="acts" style="grid-template-columns:1fr"><button class="btn primary" id="qrShare">Send the link instead</button></div>`,m=>{m.querySelector('#qrShare').onclick=()=>{closeModal();shareApp()}});
   try{await loadQR();const box=$('#qrBox');if(!box)return;box.innerHTML='';new QRCode(box,{text:appLink(),width:256,height:256,colorDark:'#0a130e',colorLight:'#ffffff',correctLevel:QRCode.CorrectLevel.M})}catch(e){const box=$('#qrBox');if(box)box.innerHTML='<p style="color:#333">Couldn\'t draw the code. Use "Send the link" instead.</p>'}}
 
+/* ---------- course editor: walk every hole from the couch and lock in tees and greens for everyone ---------- */
+let ED=false;
+function holeStatus(i){const b=C.holes[i],o=OV[b.n];if(b.line&&b.gc&&!(o&&o.auto))return 'ok';if(o&&!o.auto&&o.gc)return 'ok';return H(i).gc?'auto':'miss'}
+function editorPanel(){const n=C.holes.length,st=C.holes.map((_,i)=>holeStatus(i)),ok=st.filter(x=>x==='ok').length,h=H(),s=st[hi];
+  return `<div class="edh"><div class="grow"><b>Course editor</b><small>${ok}/${n} holes confirmed · edits are shared with everyone</small></div><button class="chip" data-a="edx">Done</button></div>
+   <div class="e18">${C.holes.map((b,i)=>`<button data-a="edh" data-i="${i}" class="${st[i]} ${i===hi?'cur':''}">${b.n}</button>`).join('')}</div>
+   <p class="sub" style="margin:8px 0 8px">Hole ${h.n} · ${s==='ok'?'confirmed':s==='auto'?'auto-mapped, check the tee and green outline':'not mapped yet'}</p>
+   <div class="acts" style="grid-template-columns:1fr 1fr 1fr;margin-top:0"><button class="btn" data-a="edtee">Move tee</button><button class="btn" data-a="edgreen">Fix green</button><button class="btn" data-a="${s==='miss'?'edfull':'edreset'}">${s==='miss'?'Map hole':'Use auto'}</button></div>
+   <div class="acts" style="grid-template-columns:1fr;margin-top:8px"><button class="btn primary" data-a="edok" ${h.gc?'':'disabled style="opacity:.5"'}>Looks right · next hole</button></div>`}
+function enterEditor(){if(!C){toast('Pick a course first');choosePlay();return}ED=true;track('editor',{c:C.key});showTab('play');if(glanceOn)setGlance(false);const k=C.holes.findIndex((_,i)=>holeStatus(i)!=='ok');setHole(k<0?0:k);toast('Course editor: check each hole, tap "Looks right" to lock it in.',null,null,4500)}
+function exitEditor(){ED=false;editing=null;$('#banner').hidden=true;drawHole(true);render()}
+function confirmHole(){const i=hi,b=C.holes[i],h0=H0(i);if(!h0.gc){toast('Map the green first');return}
+  if(holeStatus(i)!=='ok'||OV[b.n]&&OV[b.n].auto){OV[b.n]={tee:h0.tee||null,gc:h0.gc,gp:h0.gp||null,tf:1};touchOV(b.n);autoMap();LS.set('over.'+C.key,OV);hzCache={}}
+  const n=C.holes.length;let k=-1;for(let j=1;j<=n;j++){const x=(i+j)%n;if(holeStatus(x)!=='ok'){k=x;break}}
+  if(k<0){toast('All '+n+' holes confirmed. Thank you!');drawHole(false);render();return}setHole(k)}
+
+/* ---------- Radio Paradise ---------- */
+const RP=[{id:0,name:'Main Mix',s:['aac-128','mp3-192','aac-320']},{id:1,name:'Mellow Mix',s:['mellow-aac-128','mellow-192','mellow-aac-320']},{id:2,name:'Rock Mix',s:['rock-aac-128','rock-192','rock-aac-320']},{id:3,name:'Global Mix',s:['global-aac-128','global-192','eclectic-aac-128']}];
+const radio={a:null,ch:null,tries:0,np:'',t:0};
+function radioPlay(ch){track('radio',{ch:ch.id});
+  if(!radio.a){radio.a=new Audio();radio.a.preload='none';radio.a.setAttribute('playsinline','');
+    radio.a.addEventListener('error',()=>{if(radio.ch&&radio.tries<radio.ch.s.length-1){radio.tries++;radio.a.src='https://stream.radioparadise.com/'+radio.ch.s[radio.tries];radio.a.play().catch(()=>{})}else if(radio.ch){toast('Radio Paradise isn\'t reachable right now');radioStop()}});
+    ['playing','pause','waiting'].forEach(ev=>radio.a.addEventListener(ev,radioUI))}
+  radio.ch=ch;radio.tries=0;radio.np='';radio.a.src='https://stream.radioparadise.com/'+ch.s[0];radio.a.play().catch(()=>{});radioMeta();clearInterval(radio.t);radio.t=setInterval(radioNow,30000);radioNow();radioUI()}
+function radioStop(){if(radio.a){radio.a.pause();radio.a.removeAttribute('src');radio.a.load()}radio.ch=null;radio.np='';clearInterval(radio.t);radioUI()}
+async function radioNow(){if(!radio.ch)return;try{const r=await fetchT('https://api.radioparadise.com/api/now_playing?chan='+radio.ch.id,{},8000);const j=await r.json();const np=[j.artist,j.title].filter(Boolean).join(' – ');if(np){radio.np=np;radioMeta();radioUI()}}catch(e){}}
+function radioMeta(){if(!('mediaSession' in navigator)||!radio.ch)return;try{navigator.mediaSession.metadata=new MediaMetadata({title:radio.np||'Radio Paradise',artist:'Radio Paradise · '+radio.ch.name,album:'Pin High'});navigator.mediaSession.setActionHandler('play',()=>radio.a&&radio.a.play());navigator.mediaSession.setActionHandler('pause',()=>radio.a&&radio.a.pause())}catch(e){}}
+function radioUI(){const on=!!(radio.ch&&radio.a&&!radio.a.paused);$('#rbRadio').classList.toggle('on',on);const m=$('#rpBox');if(m)m.innerHTML=radioBody()}
+function radioBody(){return RP.map(ch=>{const cur=radio.ch&&radio.ch.id===ch.id,playing=cur&&radio.a&&!radio.a.paused;return `<button class="rpc ${cur?'on':''}" data-ch="${ch.id}"><span class="rpi">${playing?'❚❚':'▶'}</span><span><b>${ch.name}</b><small>${cur?(playing?(radio.np?esc(radio.np):'Playing'):'Paused'):'Tap to play'}</small></span></button>`}).join('')+(radio.ch?'<button class="btn" data-ch="stop" style="width:100%;margin-top:10px">Stop</button>':'')}
+function openRadio(){modal(`<div class="mhead"><b>Radio Paradise</b><button data-x>Done</button></div><p class="sub">Listener-supported, commercial-free radio. Keeps playing while you use Pin High, glance mode included. <a href="https://radioparadise.com" target="_blank" rel="noopener" style="color:var(--flag)">radioparadise.com</a></p><div id="rpBox">${radioBody()}</div>`,m=>{
+  m.addEventListener('click',e=>{const b=e.target.closest('[data-ch]');if(!b)return;if(b.dataset.ch==='stop'){radioStop();return}const ch=RP[+b.dataset.ch];if(radio.ch&&radio.ch.id===ch.id){if(radio.a.paused)radio.a.play().catch(()=>{});else radio.a.pause();radioUI()}else radioPlay(ch)})})}
+
 /* ---------- feedback ---------- */
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 function openFeedback(kind){modal(`<div class="mhead"><b>${kind==='bug'?'Report a bug':'Suggest a feature'}</b><button data-x>Cancel</button></div><p class="sub">${kind==='bug'?'What happened, and what did you expect? Mention the course and hole if it matters.':'What would make Pin High better for you and your group?'}</p><textarea id="fbT" maxlength="4000"></textarea><div class="acts" style="grid-template-columns:1fr;margin-top:12px"><button class="btn primary" id="fbS">Send</button></div>`,m=>{
@@ -966,7 +1012,7 @@ function renderSet(){const p=$('#pSet');const tg=(k,lab,sub)=>`<div class="row">
    <div class="row"><div class="grow">Elevation strength<small>100% is the standard rule</small></div><input type="number" inputmode="numeric" id="elevP" value="${S.elevPct}" style="width:80px;text-align:right"></div></div>
    <h3>Display</h3><div class="box"><div class="row"><span class="grow">Units</span><div class="seg"><button data-u="yd" class="${S.units==='yd'?'on':''}">Yards</button><button data-u="m" class="${S.units==='m'?'on':''}">Meters</button></div></div>${tg('arcs','Distance arcs','100/150/200/250 rings from you')}${tg('wake','Keep screen on','Stops the phone sleeping mid-round')}</div>
    ${SUPPORT.venmo?`<h3>Support Pin High</h3><div class="box"><div class="row"><div class="grow">Pin High is free with no ads<small>If it helps your game, a tip keeps it running</small></div><a class="chip" href="https://venmo.com/u/${encodeURIComponent(SUPPORT.venmo)}" target="_blank" rel="noopener">${esc(SUPPORT.label)}</a></div></div>`:''}
-   <h3>Help &amp; feedback</h3><div class="box"><div class="row"><span class="grow">How Pin High works</span><button class="chip" id="hIntro">Show</button></div><div class="row"><div class="grow">Report a bug<small>Something wrong or broken</small></div><button class="chip" id="hBug">Report</button></div><div class="row"><div class="grow">Suggest a feature<small>What would make it better</small></div><button class="chip" id="hIdea">Suggest</button></div>${PROF&&PROF.id===ADMIN_ID?'<div class="row"><span class="grow"><b>Admin dashboard</b><small>Golfers, courses, rounds, usage, feedback</small></span><a class="chip" href="/admin.html">Open</a></div><div class="row"><span class="grow"><b>Feedback inbox</b></span><button class="chip" id="hInbox">Open</button></div>':''}</div>
+   <h3>Help &amp; feedback</h3><div class="box"><div class="row"><span class="grow">How Pin High works</span><button class="chip" id="hIntro">Show</button></div><div class="row"><div class="grow">Report a bug<small>Something wrong or broken</small></div><button class="chip" id="hBug">Report</button></div><div class="row"><div class="grow">Suggest a feature<small>What would make it better</small></div><button class="chip" id="hIdea">Suggest</button></div>${PROF&&PROF.id===ADMIN_ID?'<div class="row"><span class="grow"><b>Course editor</b><small>Check and lock in every tee and green on this course</small></span><button class="chip" id="hEditor">Open</button></div><div class="row"><span class="grow"><b>Admin dashboard</b><small>Golfers, courses, rounds, usage, feedback</small></span><a class="chip" href="/admin.html">Open</a></div><div class="row"><span class="grow"><b>Feedback inbox</b></span><button class="chip" id="hInbox">Open</button></div>':''}</div>
    <h3>Hole mapping</h3><div class="box"><div class="row"><div class="grow">Mapping code<small>Hole edits already sync to everyone automatically. This copies them as a code too.</small></div><button class="chip" id="expM">Copy</button></div><div class="row"><input id="impM" placeholder="Paste a mapping code"><button class="chip" id="impB">Import</button></div>${Object.keys(OV).length?'<div class="row"><span class="grow">Reset to the shared map</span><button class="chip" id="clrM">Clear</button></div>':''}</div>
    <p class="fine">Pin High saves your profile, rounds, scores and how you use the app so it can keep getting better. It doesn't keep your GPS trail, and your data is never sold.</p>
    <p class="fine">Course maps © OpenStreetMap contributors (ODbL) · Imagery © Esri, Maxar, Earthstar Geographics · Elevation USGS 3DEP and Open-Meteo · Weather Open-Meteo. Plays-like numbers are estimates.</p>`;
@@ -977,7 +1023,7 @@ function renderSet(){const p=$('#pSet');const tg=(k,lab,sub)=>`<div class="row">
   p.querySelectorAll('[data-pd]').forEach(x=>x.onclick=()=>{S.players.splice(+x.dataset.pd,1);saveS();renderSet()});
   const ap=$('#addP');if(ap)ap.onclick=()=>{S.players.push('Player '+(S.players.length+1));saveS();renderSet();if(round&&round.scores[0].every(v=>v==null)){newRound(true)}};
   $('#shareApp').onclick=shareApp;$('#qrApp').onclick=showQR;
-  $('#hIntro').onclick=()=>openIntro(false);$('#hBug').onclick=()=>openFeedback('bug');$('#hIdea').onclick=()=>openFeedback('idea');const ib=$('#hInbox');if(ib)ib.onclick=openInbox;
+  $('#hIntro').onclick=()=>openIntro(false);$('#hBug').onclick=()=>openFeedback('bug');$('#hIdea').onclick=()=>openFeedback('idea');const ib=$('#hInbox');if(ib)ib.onclick=openInbox;const he=$('#hEditor');if(he)he.onclick=enterEditor;
   $('#editP').onclick=()=>openProfile(!PROF);loadStats();
   $('#chgC').onclick=()=>{$('#picker').hidden=false};
   $('#reload').onclick=()=>{if(!C)return;const pr=PRESETS.find(x=>x.key===C.key);loadCourse({key:C.key,name:C.name,center:C.center,bb:C.bb,preset:pr},{force:true}).then(renderSet)};
@@ -987,7 +1033,7 @@ function renderSet(){const p=$('#pSet');const tg=(k,lab,sub)=>`<div class="row">
   const cm=$('#clrM');if(cm)cm.onclick=()=>{OV={};LS.del('over.'+C.key);hzCache={};autoMap();pullMap(true);drawHole(true);renderSet()}}
 
 /* ---------- hole mapping (edit mode) ---------- */
-function startEdit(){if(!C)return;showTab('play');editing={step:'tee',tee:null,gc:null,gp:[]};pinMode=false;$('#rbPin').classList.remove('on');drawHole(false);const h=H();map.setView(h.tee||h.gc||pos()||C.center,h.tee||h.gc?17.5:16.5);editBanner()}
+function startEdit(opt={}){if(!C)return;showTab('play');const h=H();editing={step:opt.only==='green'?'green':'tee',only:opt.only||null,tee:opt.only==='green'?(h.tee||null):null,gc:null,gp:[]};pinMode=false;$('#rbPin').classList.remove('on');drawHole(false);if(!opt.only)map.setView(h.tee||h.gc||pos()||C.center,h.tee||h.gc?17.5:16.5);if(editing.tee)drawEdit();editBanner()}
 function editBanner(){const b=$('#banner');b.hidden=false;const h=H();const e=editing;
   const msg=e.step==='tee'?`Hole ${h.n}: tap the tee box`:e.step==='green'?`Now tap the middle of the green${C.greens.length?' (outlined greens snap)':''}`:`Trace the green edge: tap ${e.gp.length?'more points':'around its outline'}`;
   b.innerHTML=`<span class="grow">${msg}</span>${e.step!=='edge'?'<button class="bt" data-e="gps">Use my GPS</button>':`<button class="bt" data-e="undo">Undo</button><button class="bt" data-e="skip">${e.gp.length>2?'Done':'Skip'}</button>`}${e.step==='tee'&&h.tee?'<button class="bt" data-e="keep">Keep tee</button>':''}${OV[h.n]&&!OV[h.n].auto?'<button class="bt" data-e="reset">Reset to auto</button>':''}<button class="bt" data-e="x">Cancel</button>`;
@@ -999,12 +1045,12 @@ function editBanner(){const b=$('#banner');b.hidden=false;const h=H();const e=ed
     if(k==='undo'){editing.gp.pop();drawEdit();editBanner();return}
     if(k==='skip')finishEdit()}}
 function editClick(p){const e=editing;
-  if(e.step==='tee'){e.tee=p;e.step='green';drawEdit();editBanner();return}
+  if(e.step==='tee'){e.tee=p;if(e.only==='tee'){finishEdit();return}e.step='green';drawEdit();editBanner();return}
   if(e.step==='green'&&e.tee&&dist(p,e.tee)<45){toast('That\'s on the tee. Tap the green instead.');return}
   if(e.step==='green'){const g=C.greens.find(g=>inPoly(p,g));if(g){e.gc=centroid(g);e.gp=g.slice();e.snapped=1;finishEdit();return}e.gc=p;e.step='edge';drawEdit();editBanner();return}
   e.gp.push(p);drawEdit();editBanner()}
 function drawEdit(){gDyn.clearLayers();const e=editing;if(e.tee)L.circleMarker(e.tee,{radius:7,color:'#fff',fillColor:'#2a6',fillOpacity:1,weight:2}).addTo(gDyn);if(e.gc)L.marker(e.gc,{icon:icon('gd')}).addTo(gDyn);if(e.gp.length)L.polygon(e.gp.length>2?smooth(ringOrder(e.gp)):e.gp,{color:'#ffd21f',weight:2,fillOpacity:.15}).addTo(gDyn);e.gp.forEach(p=>L.marker(p,{icon:icon('vx')}).addTo(gDyn))}
-function finishEdit(){const e=editing,h=H();if(e.gp.length>2&&!e.snapped)e.gp=ringOrder(e.gp);const o={tee:e.tee||h.tee};if(e.gc){o.gc=e.gp.length>2?centroid(e.gp):e.gc;o.gp=e.gp.length>2?e.gp:null}else if(h.gc){o.gc=h.gc;o.gp=h.gp}
+function finishEdit(){const e=editing,h=H(),h0=H0(hi);if(e.gp.length>2&&!e.snapped)e.gp=ringOrder(e.gp);const o={tee:e.tee||h.tee};if(e.only==='green')o.tf=1;if(e.gc){o.gc=e.gp.length>2?centroid(e.gp):e.gc;o.gp=e.gp.length>2?e.gp:null}else if(h0.gc){o.gc=h0.gc;o.gp=h0.gp}
   OV[h.n]=o;touchOV(h.n);autoMap();LS.set('over.'+C.key,OV);hzCache={};editing=null;$('#banner').hidden=true;const k=[o.tee,o.gc].filter(Boolean);k.forEach(p=>elevOf(p).then(()=>{saveElev();render()}));drawHole(true);toast('Hole '+h.n+' saved'+(o.gp?'':' · trace the green edge later for exact front/back'))}
 
 /* ---------- modal & tabs ---------- */
@@ -1042,7 +1088,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='22';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='23';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
