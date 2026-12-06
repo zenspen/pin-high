@@ -1165,6 +1165,10 @@ async function joinRound(code){code=String(code).toUpperCase().replace(/[^A-Z0-9
 /* ---------- round history, end of round, GHIN, support ---------- */
 const SUPPORT={venmo:'SpencerCallahan',label:'Buy me a beer'}; // set venmo to your @handle (no @) to turn on the tip jar
 function roundHas(r){return r&&r.scores&&r.scores[0]&&r.scores[0].some(v=>v!=null)}
+/* a round nobody scored on is just a course you looked at: after 30 idle minutes, drop it so the app opens fresh */
+const EMPTY_IDLE=30*60000;function anyScores(r){return !!(r&&r.scores&&r.scores.some(a=>a&&a.some(v=>v!=null)))}
+function idleFor(){return Date.now()-(LS.get('lastSeen',0)||0)}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')LS.set('lastSeen',Date.now())});
 function roundStale(r){if(!r)return false;const age=Date.now()-(r.last||r.start||0);const day=new Date(r.start).toDateString()!==new Date().toDateString();return age>10*3600e3||(day&&age>3*3600e3)}
 function archiveRound(r){if(!roundHas(r)||r.demo)return false;try{const pars=r.pars&&r.pars.length?r.pars:[];const s0=r.scores[0];const pl=s0.map((v,i)=>v!=null?i:-1).filter(i=>i>=0);const sc=pl.reduce((a,i)=>a+s0[i],0),pr=pl.reduce((a,i)=>a+(pars[i]||4),0);
     track('round_end',{n:r.courseName,tee:r.tee,score:sc,toPar:sc-pr,holes:pl.length,players:r.players.length,putts:pl.reduce((a,i)=>a+(r.putts&&r.putts[i]||0),0),fir:pl.filter(i=>r.fir&&r.fir[i]==='Hit').length,group:r.code?1:0,game:r.game&&r.game.type||null,glances:r.g||0,targets:r.tg||0,mins:Math.round(((r.last||Date.now())-r.start)/60000),scores:s0},r.course)}catch(e){}const c=LS.get('course.'+r.course,null);const h=LS.get('history',[]);
@@ -1319,6 +1323,7 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 /* ---------- what's new ---------- */
 const CHANGES=[
+ {v:'42',d:'Dec 6, 2026',t:'Fresh starts',i:['Open a course and never score? After 30 minutes away, Pin High clears it and opens to the course list','Rounds with scores are kept and saved to Past rounds, same as before']},
  {v:'41',d:'Dec 6, 2026',t:'Plan the hole',i:['Tap Plan on the Play screen to see a few ways to play the hole from where you stand: max distance, your favorite wedge in, two easy clubs, or a safer club off the tee','Plans use your bag, the wind and the hazards, and flag anything that brings a bunker or water into play','Pick one and the target drops on the map, with the club for every shot after it','With a target set, the card now shows the club for the next shot too']},
  {v:'38',d:'Dec 6, 2026',t:'Scorecards for any course',i:['Load a course outside Charlotte and its scorecard fills in automatically: par, hole handicaps, every tee set\'s yardages, plus course rating and slope','That means tee-set mapping, net games and the handicap estimate now work on thousands of US courses']},
  {v:'37',d:'Dec 6, 2026',t:'Course search as you type',i:['Course suggestions appear as you type, for any course in the world, with the nearest ones first','Shows the town, state and how far away each course is']},
@@ -1526,13 +1531,15 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='41';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
+const VER='42';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&!DEMO&&!anyScores(round)&&idleFor()>EMPTY_IDLE){LS.del('last');newRound(true);hi=0;round.hole=0;saveRound();choosePlay()}
+  else if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
 window.addEventListener('resize',()=>{map&&map.invalidateSize();render()});
 function boot(){if(typeof L==='undefined'){document.body.insertAdjacentHTML('beforeend','<div id="picker" style="display:grid;place-items:center"><p>Map library didn\'t load. Check your signal and reload.</p></div>');return}
   initMap();$('#rbArcs').classList.toggle('on',S.arcs);renderPicker();startGPS();
+  {const r0=LS.get('round',null);if(LS.get('lastSeen',0)&&idleFor()>EMPTY_IDLE&&!anyScores(r0)){LS.del('round');LS.del('last')}}
   const last=LS.get('last',null),c=last&&LS.get('course.'+last,null);
   if(c){setCourse(c);const pr=PRESETS.find(p=>p.key===c.key);refreshCourse({key:c.key,name:c.name,center:c.center,bb:c.bb,preset:pr},true)}else $('#picker').hidden=false;
   const rf=new URLSearchParams(location.search).get('ref');if(rf&&!LS.get('ref',null)){LS.set('ref',rf.slice(0,8));try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}}
