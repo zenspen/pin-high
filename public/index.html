@@ -315,7 +315,8 @@ textarea{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rgba(2
 /* ---------- utilities ---------- */
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const LS={get(k,d){try{const v=localStorage.getItem('ph.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('ph.'+k,JSON.stringify(v))}catch(e){}},del(k){try{localStorage.removeItem('ph.'+k)}catch(e){}}};
+const BK_KEYS=['settings','history','shots','recent'];let bkT=0;function backupSoon(){clearTimeout(bkT);bkT=setTimeout(()=>backupNow(),5000)}
+const LS={get(k,d){try{const v=localStorage.getItem('ph.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('ph.'+k,JSON.stringify(v))}catch(e){}if(BK_KEYS.includes(k))backupSoon()},del(k){try{localStorage.removeItem('ph.'+k)}catch(e){}}};
 function fetchT(url,opt={},ms=12000){const ac=new AbortController();const t=setTimeout(()=>ac.abort(),ms);return fetch(url,{...opt,signal:ac.signal}).finally(()=>clearTimeout(t))}
 let toastT=null;
 function toast(msg,act,fn,ms=3500){const t=$('#toast');t.innerHTML='<span>'+esc(msg)+'</span>'+(act?'<button>'+esc(act)+'</button>':'');t.hidden=false;if(act)t.querySelector('button').onclick=()=>{t.hidden=true;fn()};clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,ms)}
@@ -826,7 +827,7 @@ const RAT={'3W':1.39,'5W':1.30,'4H':1.22,'5i':1.146,'6i':1.073,'7i':1,'8i':.933,
 function bagFrom(dr,i7){if(!i7)i7=Math.round(dr*.648);return [['Dr',dr],...Object.entries(RAT).map(([k,r])=>[k,Math.round(i7*r)])]}
 async function api(path,b){const opt=b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...b,id:PROF&&PROF.id,token:PROF&&PROF.token})}:{cache:'no-store'};
   const r=await fetchT('/api/'+path,opt,12000);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Connection problem');return j}
-async function syncProfile(){if(!PROF)return;try{const j=await api('profile',{name:PROF.name,hcp:PROF.hcp,bag:S.clubs});PROF.id=j.id;PROF.token=j.token;LS.set('profile',PROF);
+async function syncProfile(){if(!PROF)return;try{const j=await api('profile',{name:PROF.name,hcp:PROF.hcp,bag:S.clubs});PROF.id=j.id;PROF.token=j.token;if(j.code)PROF.code=j.code;if(j.pinSet!=null)PROF.pinSet=j.pinSet;LS.set('profile',PROF);backupSoon();if(tab==='set'&&$('#pSet'))renderSet();
     if(round&&round.pids&&round.pids[0]==='me')round.pids[0]=PROF.id;saveRound();pushMap();checkInbox();if(pendingJoin){const c=pendingJoin;pendingJoin=null;joinRound(c)}}catch(e){}}
 function clubYd(k){const c=S.clubs.find(x=>x[0]===k);return c?c[1]:''}
 function openProfile(first){const p=PROF||{name:(S.players[0]&&S.players[0]!=='Me')?S.players[0]:'',hcp:null};const dr0=clubYd('Dr'),i70=clubYd('7i');
@@ -835,14 +836,55 @@ function openProfile(first){const p=PROF||{name:(S.players[0]&&S.players[0]!=='M
    <div class="box"><div class="row"><span class="grow">Name</span><input id="pfN" value="${esc(p.name)}" style="width:60%" autocomplete="given-name"></div>
    <div class="row"><div class="grow">Handicap<small>Leave blank if you don't have one</small></div><input id="pfH" type="number" inputmode="decimal" step="0.1" value="${p.hcp??''}" style="width:90px;text-align:right"></div>
    <div class="row"><div class="grow">Driver<small>Your usual distance</small></div><input id="pfD" type="number" inputmode="numeric" value="${dr0}" style="width:90px;text-align:right"></div>
-   <div class="row"><div class="grow">7-iron<small>The rest of your bag is gapped from these two</small></div><input id="pfI" type="number" inputmode="numeric" value="${i70}" style="width:90px;text-align:right"></div></div>
+   <div class="row"><div class="grow">7-iron<small>The rest of your bag is gapped from these two</small></div><input id="pfI" type="number" inputmode="numeric" value="${i70}" style="width:90px;text-align:right"></div>
+   <div class="row"><div class="grow">PIN<small>${PROF&&PROF.pinSet?'Set. Type a new one to change it':'Optional. 4 to 6 digits so you can sign in on a new phone'}</small></div><input id="pfP" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" placeholder="${PROF&&PROF.pinSet?'••••':'PIN'}" style="width:90px;text-align:right"></div></div>
+   ${PROF&&PROF.id?'':'<p class="sub" style="margin:12px 2px 0">Played before or switching phones? <a href="#" id="pfSign" style="color:var(--flag)">Sign in with your player code</a></p>'}
    <div class="acts" style="margin-top:14px;grid-template-columns:1fr"><button class="btn primary" id="pfSave">Save</button></div>`,m=>{
+    const sg=m.querySelector('#pfSign');if(sg)sg.onclick=e=>{e.preventDefault();openSignIn()};
     m.querySelector('#pfSave').onclick=()=>{const name=m.querySelector('#pfN').value.trim();if(!name){toast('Add your name');return}
       const hv=m.querySelector('#pfH').value.trim(),hcp=hv===''?null:Math.max(-10,Math.min(54,Math.round(parseFloat(hv)*10)/10));
+      const pin=m.querySelector('#pfP').value.trim();if(pin&&!/^\d{4,6}$/.test(pin)){toast('PIN must be 4 to 6 digits');return}
       const dr=parseInt(m.querySelector('#pfD').value,10),i7=parseInt(m.querySelector('#pfI').value,10);
       if(dr>100&&(dr!==dr0||(i7||'')!==i70)){S.clubs=bagFrom(dr,i7>60?i7:null);S.bagV=2}
       if(!PROF)track('signup',{hcp,dr:dr||null,i7:i7||null});PROF={...(PROF||{}),name,hcp};LS.set('profile',PROF);S.players[0]=name;saveS();
-      if(round){round.players[0]=name;round.hcps=round.hcps||[];round.hcps[0]=hcp;saveRound()}const wasFirst=first;closeModal();syncProfile();render();if(tab==='set')renderSet();if(wasFirst&&!C&&!pendingJoin){const P=me.pos,near=P&&PRESETS.some(x=>dist(P,x.center)<2500);if(!near)setTimeout(startDemo,300)}if(tab==='card')renderCard();toast('Saved')}})}
+      if(round){round.players[0]=name;round.hcps=round.hcps||[];round.hcps[0]=hcp;saveRound()}const wasFirst=first;closeModal();syncProfile().then(()=>{if(pin)savePin(pin)});render();if(tab==='set')renderSet();if(wasFirst&&!C&&!pendingJoin){const P=me.pos,near=P&&PRESETS.some(x=>dist(P,x.center)<2500);if(!near)setTimeout(startDemo,300)}if(tab==='card')renderCard();toast('Saved')}})}
+/* ---------- player code + PIN: same profile on any phone ---------- */
+async function savePin(pin){if(!PROF||!PROF.id){toast('Could not save your PIN. Check your signal and try again.');return}
+  try{const j=await api('profile/pin',{pin});PROF.code=j.code;PROF.pinSet=true;LS.set('profile',PROF);track('pin_set');backupNow(true);if(tab==='set')renderSet();
+    if(round&&round.demo){toast('PIN saved. Your player code is '+j.code+' (also under Setup)',null,null,6000);return}
+    modal(`<div class="mhead"><b>You're all set</b><button data-x>Done</button></div><p class="sub">To sign in on another phone, or after deleting the app, tap <b>Sign in with your player code</b> and enter:</p>
+     <div class="box" style="text-align:center;padding:18px"><div class="mutetxt" style="font-size:13px">Player code</div><div class="num" style="font:700 44px 'Barlow Condensed';letter-spacing:.12em">${esc(j.code)}</div><div class="mutetxt" style="font-size:13px">plus your PIN</div></div>
+     <p class="sub" style="margin-top:12px">Screenshot this. Your code is also under Setup.</p>`)}catch(e){toast(e.message||'Could not save your PIN')}}
+function openPin(){modal(`<div class="mhead"><b>${PROF.pinSet?'Change PIN':'Set a PIN'}</b><button data-x>Cancel</button></div>
+   <p class="sub">Your player code plus a PIN gets your profile, bag, stats and past rounds back on any phone.</p>
+   <div class="box"><div class="row"><span class="grow">New PIN<small>4 to 6 digits</small></span><input id="pnA" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="new-password" style="width:100px;text-align:right"></div></div>
+   <div class="acts" style="margin-top:14px;grid-template-columns:1fr"><button class="btn primary" id="pnGo">Save PIN</button></div>`,m=>{const i=m.querySelector('#pnA');setTimeout(()=>i.focus(),50);
+    m.querySelector('#pnGo').onclick=()=>{const v=i.value.trim();if(!/^\d{4,6}$/.test(v)){toast('PIN must be 4 to 6 digits');return}savePin(v)}})}
+function openSignIn(){modal(`<div class="mhead"><b>Sign in</b><button data-x>Cancel</button></div>
+   <p class="sub">Enter the player code and PIN from your other phone. It's under Setup, next to your name.</p>
+   <div class="box"><div class="row"><span class="grow">Player code</span><input id="siC" autocapitalize="characters" autocomplete="off" spellcheck="false" maxlength="8" style="width:130px;text-align:right;text-transform:uppercase;letter-spacing:.1em"></div>
+   <div class="row"><span class="grow">PIN</span><input id="siP" type="password" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="current-password" style="width:130px;text-align:right"></div></div>
+   <div class="acts" style="margin-top:14px;grid-template-columns:1fr"><button class="btn primary" id="siGo">Sign in</button></div>
+   <p class="sub" style="margin-top:12px">Forgot your PIN? Open Pin High on the phone you set it up on and change it under Setup.</p>`,m=>{
+    const go=m.querySelector('#siGo');m.querySelector('#siC').focus();
+    go.onclick=async()=>{const code=m.querySelector('#siC').value.trim().toUpperCase(),pin=m.querySelector('#siP').value.trim();if(code.length<4||!pin){toast('Enter your code and PIN');return}
+      go.disabled=true;go.textContent='Signing in…';
+      try{const r=await fetchT('/api/signin',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({code,pin})},12000);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Connection problem');
+        restoreBackup(j);track('signin',{restored:j.backup?1:0});toast('Welcome back, '+j.name);setTimeout(()=>location.reload(),700)}
+      catch(e){toast(e.message);go.disabled=false;go.textContent='Sign in'}}})}
+function restoreBackup(j){const b=j.backup||{};clearTimeout(bkT);
+  const st=Object.assign({},LS.get('settings',{}),b.settings||{});if(!b.settings&&Array.isArray(j.bag)&&j.bag.length)st.clubs=j.bag;st.players=(st.players&&st.players.length?st.players:['Me']).slice();st.players[0]=j.name;
+  localStorage.setItem('ph.settings',JSON.stringify(st));
+  const byId={};[...(b.history||[]),...LS.get('history',[])].forEach(r=>{if(r&&r.id&&!byId[r.id])byId[r.id]=r});
+  localStorage.setItem('ph.history',JSON.stringify(Object.values(byId).sort((a,c)=>(c.start||0)-(a.start||0)).slice(0,60)));
+  const seen=new Set(),sh=[...(b.shots||[]),...LS.get('shots',[])].filter(x=>{const k=x.t+'|'+x.y;if(seen.has(k))return false;seen.add(k);return true}).sort((a,c)=>a.t-c.t).slice(-600);
+  localStorage.setItem('ph.shots',JSON.stringify(sh));if(b.recent)localStorage.setItem('ph.recent',JSON.stringify(b.recent));
+  const r=LS.get('round',null);if(r&&!r.code&&r.pids){r.pids[0]='me';r.players[0]=j.name;localStorage.setItem('ph.round',JSON.stringify(r))}
+  localStorage.setItem('ph.profile',JSON.stringify({id:j.id,token:j.token,name:j.name,hcp:j.hcp,code:j.code,pinSet:true}));localStorage.setItem('ph.intro','1')}
+let bkLast='';async function backupNow(force){if(!PROF||!PROF.id)return;const data={v:1,at:Date.now(),settings:S,history:LS.get('history',[]),shots:shotLog,recent:LS.get('recent',[])};
+  const sig=JSON.stringify([data.settings,data.history,data.shots,data.recent]);if(!force&&sig===bkLast)return;
+  try{const j=await api('profile/backup',{data});bkLast=sig;if(j.code&&PROF.code!==j.code){PROF.code=j.code;LS.set('profile',PROF)}}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden'&&bkT){clearTimeout(bkT);bkT=0;backupNow()}});
 async function loadStats(){const el=$('#pStats');if(!el||!PROF||!PROF.id)return;try{const st=await api('profile/'+PROF.id+'/stats');if(!$('#pStats'))return;
   const f=(v,u='')=>v==null?'–':v+u;
   $('#pStats').innerHTML=`<div class="stats" style="margin:4px 0 10px"><div class="stat"><b>${st.played}</b><span>Rounds</span></div><div class="stat"><b>${f(st.avg18)}</b><span>Avg 18</span></div><div class="stat"><b>${f(st.best18)}</b><span>Best 18</span></div><div class="stat"><b>${f(st.puttsPer18)}</b><span>Putts / 18</span></div><div class="stat"><b>${f(st.fir,'%')}</b><span>Fairways</span></div><div class="stat"><b>${f(st.gir,'%')}</b><span>Greens</span></div></div>`+
@@ -1089,7 +1131,9 @@ function renderSet(){const p=$('#pSet');const tg=(k,lab,sub)=>`<div class="row">
   const mapped=C?C.holes.filter((b,i)=>H(i).gc).length:0;
   p.innerHTML=`<h2>Setup</h2>
    <div class="box" style="margin-top:12px;background:rgba(255,210,31,.08);border-color:rgba(255,210,31,.35)"><div class="row"><div class="grow"><b>Share Pin High</b><small>Text it to your group, or show the QR code on the tee</small></div><button class="chip" id="shareApp">Share</button><button class="chip" id="qrApp">QR</button></div></div>
-   <h3>You</h3><div class="box"><div class="row"><div class="grow"><b>${PROF?esc(PROF.name):'No profile yet'}</b><small>${PROF?(PROF.hcp!=null?'Handicap '+esc(PROF.hcp):'No handicap set')+(PROF.id?' · synced':' · not synced yet'):'Create one to play with friends and keep stats'}</small></div><button class="chip" id="editP">${PROF?'Edit':'Create'}</button></div><div id="pStats"></div></div>
+   <h3>You</h3><div class="box"><div class="row"><div class="grow"><b>${PROF?esc(PROF.name):'No profile yet'}</b><small>${PROF?(PROF.hcp!=null?'Handicap '+esc(PROF.hcp):'No handicap set')+(PROF.id?' · synced':' · not synced yet'):'Create one to play with friends and keep stats'}</small></div><button class="chip" id="editP">${PROF?'Edit':'Create'}</button></div>
+   ${PROF&&PROF.code?`<div class="row"><div class="grow">Player code <b class="num" style="letter-spacing:.1em;font-size:18px">${esc(PROF.code)}</b><small>${PROF.pinSet?'Use it with your PIN to sign in on another phone':'Set a PIN so a new phone, or reinstalling the app, keeps your profile and rounds'}</small></div><button class="chip" id="pinB">${PROF.pinSet?'Change PIN':'Set PIN'}</button></div>`:''}
+   ${PROF&&PROF.id?'':'<div class="row"><div class="grow">Switching phones?<small>Sign in with your player code and PIN</small></div><button class="chip" id="signB">Sign in</button></div>'}<div id="pStats"></div></div>
    <h3>Course</h3><div class="box"><div class="row"><div class="grow"><b>${C?esc(C.name):'None'}</b><small>${C?`${mapped}/${C.holes.length} holes mapped · ${C.osmHoles?'OpenStreetMap':'your mapping'}`:''}</small></div><button class="chip" id="chgC">Change</button></div>
    ${C&&C.tees?`<div class="row"><span class="grow">Tees</span><div class="seg">${Object.keys(C.tees).map(t=>`<button data-tee="${t}" class="${t===S.tee?'on':''}">${t}</button>`).join('')}</div></div>`:''}
    <div class="row"><span class="grow">Reload map data<small>Pulls the latest greens, bunkers and water</small></span><button class="chip" id="reload">Reload</button></div></div>
@@ -1111,7 +1155,7 @@ function renderSet(){const p=$('#pSet');const tg=(k,lab,sub)=>`<div class="row">
   const ap=$('#addP');if(ap)ap.onclick=()=>{S.players.push('Player '+(S.players.length+1));saveS();renderSet();if(round&&round.scores[0].every(v=>v==null)){newRound(true)}};
   $('#shareApp').onclick=shareApp;$('#qrApp').onclick=showQR;
   $('#hIntro').onclick=()=>openIntro(false);$('#hBug').onclick=()=>openFeedback('bug');$('#hIdea').onclick=()=>openFeedback('idea');const ib=$('#hInbox');if(ib)ib.onclick=openInbox;const he=$('#hEditor');if(he)he.onclick=enterEditor;
-  $('#editP').onclick=()=>openProfile(!PROF);loadStats();
+  $('#editP').onclick=()=>openProfile(!PROF);const pb=$('#pinB');if(pb)pb.onclick=openPin;const sb=$('#signB');if(sb)sb.onclick=openSignIn;loadStats();
   $('#chgC').onclick=()=>{$('#picker').hidden=false};
   $('#reload').onclick=()=>{if(!C)return;const pr=PRESETS.find(x=>x.key===C.key);loadCourse({key:C.key,name:C.name,center:C.center,bb:C.bb,preset:pr},{force:true}).then(renderSet)};
   $('#baseT').onchange=e=>{S.baseTemp=+e.target.value||72;saveS();render()};$('#elevP').onchange=e=>{S.elevPct=Math.max(0,Math.min(200,+e.target.value||100));saveS();render()};
@@ -1176,7 +1220,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='26';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='27';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
@@ -1189,7 +1233,7 @@ function boot(){if(typeof L==='undefined'){document.body.insertAdjacentHTML('bef
   const rf=new URLSearchParams(location.search).get('ref');if(rf&&!LS.get('ref',null)){LS.set('ref',rf.slice(0,8));try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}}
   render();updChips();LS.set('lastOpen',Date.now());track('open',{ref:LS.get('ref',null)||undefined,v:VER,sa:matchMedia('(display-mode: standalone)').matches?1:0,w:innerWidth});setTimeout(flushEv,4000);
   const jm=location.hash.match(/join=([A-Za-z0-9]{4,6})/);if(jm){try{history.replaceState(null,'',location.pathname)}catch(e){}joinRound(jm[1])}
-  else if(!PROF)setTimeout(()=>LS.get('intro',0)?openProfile(true):openIntro(true),600);else if(!PROF.id)syncProfile();else setTimeout(checkInbox,2500)}
+  else if(!PROF)setTimeout(()=>LS.get('intro',0)?openProfile(true):openIntro(true),600);else if(!PROF.id)syncProfile();else setTimeout(()=>{if(!PROF.code)syncProfile();else checkInbox();backupSoon()},2500)}
 boot();
 }
 </script>

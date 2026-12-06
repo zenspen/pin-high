@@ -34,11 +34,12 @@ async function saveProfile(req, env) {
   if (me) {
     await env.DB.prepare('UPDATE profiles SET name = ?, hcp = ?, bag = COALESCE(?, bag), updated = ? WHERE id = ?').bind(name, hcp, bag, now, me.id).run();
     await env.DB.prepare('UPDATE round_players SET name = ?, hcp = ? WHERE player = ?').bind(name, hcp, me.id).run();
-    return json({ id: me.id, token: b.token });
+    const pr = await env.DB.prepare('SELECT pin IS NOT NULL AS ps FROM profiles WHERE id = ?').bind(me.id).first();
+    return json({ id: me.id, token: b.token, code: await ensureCode(env, me.id), pinSet: !!(pr && pr.ps) });
   }
   const id = crypto.randomUUID(), token = crypto.randomUUID();
   await env.DB.prepare('INSERT INTO profiles (id, token, name, hcp, bag, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?)').bind(id, token, name, hcp, bag, now, now).run();
-  return json({ id, token });
+  return json({ id, token, code: await ensureCode(env, id), pinSet: false });
 }
 
 async function createRound(req, env) {
@@ -222,7 +223,7 @@ async function putOSM(req, env, key) {
 }
 
 // ---- Usage analytics: phones batch small events; the owner reads them in the admin dashboard ----
-const EV_KINDS = new Set(['open', 'signup', 'course', 'round_start', 'round_end', 'glance', 'shot', 'invite', 'join', 'map_edit', 'map_reset', 'feedback', 'tip', 'ghin', 'share', 'north', 'pin', 'radio', 'editor', 'demo', 'demo_exit', 'demo_skip_tour']);
+const EV_KINDS = new Set(['open', 'signup', 'course', 'round_start', 'round_end', 'glance', 'shot', 'invite', 'join', 'map_edit', 'map_reset', 'feedback', 'tip', 'ghin', 'share', 'north', 'pin', 'radio', 'editor', 'demo', 'demo_exit', 'demo_skip_tour', 'signin', 'pin_set']);
 async function postEvents(req, env) {
   let b = await body(req); if (!b) { try { b = JSON.parse(await req.text()); } catch { } }
   if (!b || !Array.isArray(b.ev)) return json({ error: 'Bad request' }, 400);
@@ -260,6 +261,44 @@ async function adminSummary(req, env) {
     all(`SELECT json_extract(data,'$.v') AS v, count(DISTINCT dev) AS devices FROM events WHERE kind = 'open' AND at > ? GROUP BY v ORDER BY v DESC`, now - 7 * D),
     all(`SELECT r.ref, (SELECT name FROM profiles WHERE substr(id,1,8) = r.ref) AS name, r.golfers FROM (SELECT json_extract(data,'$.ref') AS ref, count(DISTINCT dev) AS golfers FROM events WHERE kind = 'open' AND json_extract(data,'$.ref') IS NOT NULL GROUP BY ref) r ORDER BY r.golfers DESC LIMIT 30`)]);
   return json({ at: now, act, profiles: prof.n, newProfiles: newProf.n, rounds, groups, daily, courses, opens, features, players, recent, platform, feedbackOpen: fbOpen.n, versions, referrers });
+}
+
+// ---- Player code + PIN: sign in on another phone and get your profile, bag and history back ----
+const PCODE = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+async function sha(t) { const h = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(t)); return [...new Uint8Array(h)].map(b => b.toString(16).padStart(2, '0')).join(''); }
+async function ensureCode(env, id) {
+  const r = await env.DB.prepare('SELECT code FROM profiles WHERE id = ?').bind(id).first(); if (r && r.code) return r.code;
+  for (let i = 0; i < 8; i++) { const c = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => PCODE[b % PCODE.length]).join('');
+    try { await env.DB.prepare('UPDATE profiles SET code = ? WHERE id = ? AND code IS NULL').bind(c, id).run(); const x = await env.DB.prepare('SELECT code FROM profiles WHERE id = ?').bind(id).first(); if (x && x.code) return x.code; } catch { } }
+  throw new Error('Could not make a code');
+}
+async function setPin(req, env) {
+  const b = await body(req); const me = await auth(env, b); if (!me) return json({ error: 'Profile required' }, 401);
+  const pin = String(b.pin || ''); if (!/^\d{4,6}$/.test(pin)) return json({ error: 'PIN must be 4 to 6 digits' }, 400);
+  const code = await ensureCode(env, me.id);
+  await env.DB.prepare('UPDATE profiles SET pin = ?, tries = 0 WHERE id = ?').bind(await sha('pinhigh:' + code + ':' + pin), me.id).run();
+  return json({ code });
+}
+async function saveBackup(req, env) {
+  const b = await body(req); const me = await auth(env, b); if (!me) return json({ error: 'Profile required' }, 401);
+  const data = JSON.stringify(b.data || {}); if (data.length > 1500000) return json({ error: 'Too big' }, 413);
+  await env.DB.prepare('UPDATE profiles SET backup = ?, backup_at = ? WHERE id = ?').bind(data, Date.now(), me.id).run();
+  return json({ ok: true, code: await ensureCode(env, me.id) });
+}
+async function signIn(req, env) {
+  const b = await body(req); if (!b) return json({ error: 'Bad request' }, 400);
+  const code = String(b.code || '').toUpperCase().replace(/[^A-Z0-9]/g, ''), pin = String(b.pin || '');
+  const p = await env.DB.prepare('SELECT id, token, name, hcp, bag, code, pin, backup, tries, tries_at FROM profiles WHERE code = ?').bind(code).first();
+  if (!p || !p.pin) return json({ error: 'That code and PIN don\'t match' }, 403);
+  const now = Date.now();
+  if (p.tries >= 5 && now - p.tries_at < 15 * 60000) return json({ error: 'Too many tries. Wait 15 minutes and try again.' }, 429);
+  if (await sha('pinhigh:' + p.code + ':' + pin) !== p.pin) {
+    await env.DB.prepare('UPDATE profiles SET tries = CASE WHEN ? - tries_at > 900000 THEN 1 ELSE tries + 1 END, tries_at = ? WHERE id = ?').bind(now, now, p.id).run();
+    return json({ error: 'That code and PIN don\'t match' }, 403);
+  }
+  await env.DB.prepare('UPDATE profiles SET tries = 0 WHERE id = ?').bind(p.id).run();
+  let backup = null, bag = null; try { backup = p.backup ? JSON.parse(p.backup) : null; } catch { } try { bag = p.bag ? JSON.parse(p.bag) : null; } catch { }
+  return json({ id: p.id, token: p.token, name: p.name, hcp: p.hcp, code: p.code, bag, backup });
 }
 
 // ---- Feedback: bugs and feature ideas, readable by the app owner ----
@@ -340,6 +379,9 @@ export default {
         if ((x = p.match(/^\/api\/profile\/([\w-]{8,64})\/stats$/)) && m === 'GET') return await stats(env, x[1]);
         if (p === '/api/round' && m === 'POST') return await createRound(req, env);
         if (p === '/api/events' && m === 'POST') return await postEvents(req, env);
+        if (p === '/api/profile/pin' && m === 'POST') return await setPin(req, env);
+        if (p === '/api/profile/backup' && m === 'POST') return await saveBackup(req, env);
+        if (p === '/api/signin' && m === 'POST') return await signIn(req, env);
         if (p === '/api/admin' && m === 'POST') return await adminSummary(req, env);
         if (p === '/api/feedback' && m === 'POST') return await postFeedback(req, env);
         if (p === '/api/feedback/list' && m === 'POST') return await listFeedback(req, env);
