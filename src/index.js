@@ -223,7 +223,7 @@ async function putOSM(req, env, key) {
 }
 
 // ---- Usage analytics: phones batch small events; the owner reads them in the admin dashboard ----
-const EV_KINDS = new Set(['open', 'signup', 'course', 'round_start', 'round_end', 'glance', 'shot', 'invite', 'join', 'map_edit', 'map_reset', 'feedback', 'tip', 'ghin', 'share', 'north', 'pin', 'radio', 'editor', 'demo', 'demo_exit', 'demo_skip_tour', 'signin', 'pin_set']);
+const EV_KINDS = new Set(['open', 'signup', 'course', 'round_start', 'round_end', 'glance', 'shot', 'invite', 'join', 'map_edit', 'map_reset', 'feedback', 'tip', 'ghin', 'share', 'north', 'pin', 'radio', 'editor', 'demo', 'demo_exit', 'demo_skip_tour', 'signin', 'pin_set', 'whatsnew']);
 async function postEvents(req, env) {
   let b = await body(req); if (!b) { try { b = JSON.parse(await req.text()); } catch { } }
   if (!b || !Array.isArray(b.ev)) return json({ error: 'Bad request' }, 400);

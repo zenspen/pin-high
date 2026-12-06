@@ -9,7 +9,7 @@
 <meta name="apple-mobile-web-app-title" content="Pin High">
 <meta name="theme-color" content="#0a130e">
 <title>Pin High</title>
-<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
 <link rel="icon" type="image/svg+xml" href="icon-rounded.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -128,6 +128,7 @@ table.sc{border-collapse:collapse;width:100%;font-size:15px}
 .modal{position:fixed;z-index:1050;inset:0;background:rgba(0,0,0,.5);display:flex;align-items:flex-end}
 .mbox{width:100%;max-height:88vh;overflow:auto;background:#101c15;border-radius:24px 24px 0 0;padding:16px 16px calc(16px + var(--sb));border-top:1px solid var(--line);animation:up .22s ease-out}
 @keyframes up{from{transform:translateY(40px);opacity:.4}to{transform:none;opacity:1}}
+.chlog{max-height:62vh;overflow:auto;margin:0 -4px;padding:0 4px}.chv{border-left:2px solid var(--line);padding:2px 0 10px 14px;margin-left:4px;position:relative}.chv:before{content:"";position:absolute;left:-6px;top:6px;width:10px;height:10px;border-radius:50%;background:var(--line)}.chv.now{border-color:var(--flag)}.chv.now:before{background:var(--flag)}.chh b{display:block;font:700 20px "Barlow Condensed"}.chh small{color:var(--mute);font-size:13px}.chv ul{margin:6px 0 0;padding-left:18px;color:var(--ink);font-size:15px;line-height:1.4}.chv li{margin:3px 0}
 .mhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .mhead b{font:700 28px "Barlow Condensed"}
 .mhead button{font-weight:700;color:var(--flag);padding:8px}
@@ -1084,6 +1085,25 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 
 /* ---------- feedback ---------- */
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
+/* ---------- what's new ---------- */
+const CHANGES=[
+ {v:'28',d:'Dec 5, 2026',t:'What\'s new, and a cleaner icon',i:['This What\'s new page, so you can see every update. It\'s under Setup, and the app tells you when something new lands','The flag and cup are now centered in the app icon. Delete the home-screen icon and add it again to get the new one (set a PIN first so you keep your rounds)']},
+ {v:'27',d:'Dec 5, 2026',t:'Your profile on any phone',i:['Every golfer gets a player code, shown under Setup','Set a PIN and you can sign in on a new phone, or after deleting the app, and get your profile, bag, stats and past rounds back','Your rounds, shots and settings back up automatically']},
+ {v:'26',d:'Dec 5, 2026',t:'Try it from the couch',i:['Demo hole: walk a real hole at Charles T. Myers with live yardages, wind and glance mode, with a quick guided tour','Sharper app icon on every screen size']},
+ {v:'24',d:'Dec 5, 2026',t:'Stats and a handicap estimate',i:['New Stats tab: score, putts, fairways and greens over time','Handicap estimate using World Handicap System math, with course rating and slope for the Charlotte courses']},
+ {v:'23',d:'Dec 5, 2026',t:'Radio Paradise and the course editor',i:['Radio Paradise built in: Main Mix, Mellow, Rock and Global, ad-free, plays while you golf','Course editor to check and lock in every tee and green, shared with everyone']},
+ {v:'22',d:'Dec 5, 2026',t:'Share it on the tee',i:['Share Pin High from Setup by text, or show a QR code your group can scan']},
+ {v:'21',d:'Dec 5, 2026',t:'Faster first download',i:['A progress bar with the real download size the first time you load a course','The course you\'re standing at starts downloading in the background']},
+ {v:'19',d:'Dec 5, 2026',t:'Ending a round',i:['End round saves it to Past rounds and starts you fresh','Rounds left open overnight are saved and closed for you','Pin High asks which course you\'re playing when you start a new round','GHIN posting helper: hole-by-hole scores ready to type in','Buy me a beer, if you feel like it. The app is free and ad-free either way','Report a bug or suggest a feature from Setup or the scorecard. Every note gets read']},
+ {v:'13',d:'Dec 5, 2026',t:'The Charlotte launch',i:['19 Charlotte-area courses with scorecards, pars and tee sets, including Rocky River, Charles Sifford, Myers, Harry L. Jones and Tradition','Holes map themselves to the tee set you pick','Rotate the map with two fingers, or flip between hole-up and north-up','One-tap scoring: tap a score and you\'re done','A wind flag on the glance screen','A quick walkthrough the first time you open the app','Courses load from a shared cache, so most open in seconds']},
+ {v:'10',d:'Dec 5, 2026',t:'One shared course map',i:['Everyone\'s tee and green fixes sync to all players','Reset a hole to automatic if someone maps it wrong','Pin High blocks a green being dropped on top of a tee']},
+ {v:'8',d:'Dec 5, 2026',t:'Play together',i:['Profiles with your name, handicap and stats','Live group rounds: invite friends with a link and see everyone\'s scores','Add guests who don\'t have the app','Handicaps shown under names on the scorecard']},
+ {v:'7',d:'Dec 5, 2026',t:'Score dial on glance',i:['A thumb dial on the glance screen with ticks you can feel, for scoring without looking']},
+ {v:'5',d:'Dec 5, 2026',t:'Shot tracking',i:['Tap Track shot where your ball lands. Pin High knows the tee shot started on the tee, and each tap measures from the last ball','Your bag with club distances, filled in from your driver and 7-iron']},
+ {v:'4',d:'Dec 5, 2026',t:'Polish',i:['Rounded, true-shape green outlines','The app updates itself when a new version is out']},
+ {v:'1',d:'Dec 5, 2026',t:'Pin High is born',i:['Front, middle and back yardages from live GPS, ad-free','Plays-like yardages that account for elevation, wind and temperature','Glance mode: a full-screen black view built for OLED, so you can read the number at a glance','Holes map themselves from course outlines. Tap once to fix a tee or green']}];
+function openChanges(){track('whatsnew');modal(`<div class="mhead"><b>What's new</b><button data-x>Done</button></div><p class="sub">Every update to Pin High, newest first. Got an idea? Suggest it under Setup.</p>
+  <div class="chlog">${CHANGES.map((c,k)=>`<div class="chv${k?'':' now'}"><div class="chh"><b>${esc(c.t)}</b><small>Version ${esc(c.v)} · ${esc(c.d)}${k?'':' · current'}</small></div><ul>${c.i.map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div>`).join('')}</div>`)}
 function openFeedback(kind){modal(`<div class="mhead"><b>${kind==='bug'?'Report a bug':'Suggest a feature'}</b><button data-x>Cancel</button></div><p class="sub">${kind==='bug'?'What happened, and what did you expect? Mention the course and hole if it matters.':'What would make Pin High better for you and your group?'}</p><textarea id="fbT" maxlength="4000"></textarea><div class="acts" style="grid-template-columns:1fr;margin-top:12px"><button class="btn primary" id="fbS">Send</button></div>`,m=>{
   m.querySelector('#fbS').onclick=async()=>{const t=m.querySelector('#fbT').value.trim();if(t.length<3){toast('Tell us a bit more');return}const b=m.querySelector('#fbS');b.disabled=true;b.textContent='Sending…';
     try{await api('feedback',{kind,text:t,name:PROF&&PROF.name,context:{v:VER,course:C&&C.key,hole:C?H().n:null,tee:S.tee,standalone:matchMedia('(display-mode: standalone)').matches,ua:navigator.userAgent.slice(0,160)}});closeModal();track('feedback',{kind});toast('Thanks! Spencer reads every one.')}
@@ -1143,7 +1163,7 @@ function renderSet(){const p=$('#pSet');const tg=(k,lab,sub)=>`<div class="row">
    <div class="row"><div class="grow">Elevation strength<small>100% is the standard rule</small></div><input type="number" inputmode="numeric" id="elevP" value="${S.elevPct}" style="width:80px;text-align:right"></div></div>
    <h3>Display</h3><div class="box"><div class="row"><span class="grow">Units</span><div class="seg"><button data-u="yd" class="${S.units==='yd'?'on':''}">Yards</button><button data-u="m" class="${S.units==='m'?'on':''}">Meters</button></div></div>${tg('arcs','Distance arcs','100/150/200/250 rings from you')}${tg('wake','Keep screen on','Stops the phone sleeping mid-round')}</div>
    ${SUPPORT.venmo?`<h3>Support Pin High</h3><div class="box"><div class="row"><div class="grow">Pin High is free with no ads<small>If it helps your game, a tip keeps it running</small></div><a class="chip" href="https://venmo.com/u/${encodeURIComponent(SUPPORT.venmo)}" target="_blank" rel="noopener">${esc(SUPPORT.label)}</a></div></div>`:''}
-   <h3>Help &amp; feedback</h3><div class="box"><div class="row"><span class="grow">How Pin High works</span><button class="chip" id="hIntro">Show</button></div><div class="row"><div class="grow">Report a bug<small>Something wrong or broken</small></div><button class="chip" id="hBug">Report</button></div><div class="row"><div class="grow">Suggest a feature<small>What would make it better</small></div><button class="chip" id="hIdea">Suggest</button></div>${PROF&&PROF.id===ADMIN_ID?'<div class="row"><span class="grow"><b>Course editor</b><small>Check and lock in every tee and green on this course</small></span><button class="chip" id="hEditor">Open</button></div><div class="row"><span class="grow"><b>Admin dashboard</b><small>Golfers, courses, rounds, usage, feedback</small></span><a class="chip" href="/admin.html">Open</a></div><div class="row"><span class="grow"><b>Feedback inbox</b></span><button class="chip" id="hInbox">Open</button></div>':''}</div>
+   <h3>Help &amp; feedback</h3><div class="box"><div class="row"><div class="grow">What's new<small>Version ${VER} · ${esc(CHANGES[0].t)}</small></div><button class="chip" id="hNew">See all</button></div><div class="row"><span class="grow">How Pin High works</span><button class="chip" id="hIntro">Show</button></div><div class="row"><div class="grow">Report a bug<small>Something wrong or broken</small></div><button class="chip" id="hBug">Report</button></div><div class="row"><div class="grow">Suggest a feature<small>What would make it better</small></div><button class="chip" id="hIdea">Suggest</button></div>${PROF&&PROF.id===ADMIN_ID?'<div class="row"><span class="grow"><b>Course editor</b><small>Check and lock in every tee and green on this course</small></span><button class="chip" id="hEditor">Open</button></div><div class="row"><span class="grow"><b>Admin dashboard</b><small>Golfers, courses, rounds, usage, feedback</small></span><a class="chip" href="/admin.html">Open</a></div><div class="row"><span class="grow"><b>Feedback inbox</b></span><button class="chip" id="hInbox">Open</button></div>':''}</div>
    <h3>Hole mapping</h3><div class="box"><div class="row"><div class="grow">Mapping code<small>Hole edits already sync to everyone automatically. This copies them as a code too.</small></div><button class="chip" id="expM">Copy</button></div><div class="row"><input id="impM" placeholder="Paste a mapping code"><button class="chip" id="impB">Import</button></div>${Object.keys(OV).length?'<div class="row"><span class="grow">Reset to the shared map</span><button class="chip" id="clrM">Clear</button></div>':''}</div>
    <p class="fine">Pin High saves your profile, rounds, scores and how you use the app so it can keep getting better. It doesn't keep your GPS trail, and your data is never sold.</p>
    <p class="fine">Course maps © OpenStreetMap contributors (ODbL) · Imagery © Esri, Maxar, Earthstar Geographics · Elevation USGS 3DEP and Open-Meteo · Weather Open-Meteo. Plays-like numbers are estimates.</p>`;
@@ -1154,7 +1174,7 @@ function renderSet(){const p=$('#pSet');const tg=(k,lab,sub)=>`<div class="row">
   p.querySelectorAll('[data-pd]').forEach(x=>x.onclick=()=>{S.players.splice(+x.dataset.pd,1);saveS();renderSet()});
   const ap=$('#addP');if(ap)ap.onclick=()=>{S.players.push('Player '+(S.players.length+1));saveS();renderSet();if(round&&round.scores[0].every(v=>v==null)){newRound(true)}};
   $('#shareApp').onclick=shareApp;$('#qrApp').onclick=showQR;
-  $('#hIntro').onclick=()=>openIntro(false);$('#hBug').onclick=()=>openFeedback('bug');$('#hIdea').onclick=()=>openFeedback('idea');const ib=$('#hInbox');if(ib)ib.onclick=openInbox;const he=$('#hEditor');if(he)he.onclick=enterEditor;
+  $('#hNew').onclick=openChanges;$('#hIntro').onclick=()=>openIntro(false);$('#hBug').onclick=()=>openFeedback('bug');$('#hIdea').onclick=()=>openFeedback('idea');const ib=$('#hInbox');if(ib)ib.onclick=openInbox;const he=$('#hEditor');if(he)he.onclick=enterEditor;
   $('#editP').onclick=()=>openProfile(!PROF);const pb=$('#pinB');if(pb)pb.onclick=openPin;const sb=$('#signB');if(sb)sb.onclick=openSignIn;loadStats();
   $('#chgC').onclick=()=>{$('#picker').hidden=false};
   $('#reload').onclick=()=>{if(!C)return;const pr=PRESETS.find(x=>x.key===C.key);loadCourse({key:C.key,name:C.name,center:C.center,bb:C.bb,preset:pr},{force:true}).then(renderSet)};
@@ -1220,12 +1240,11 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='27';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='28';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
 window.addEventListener('resize',()=>{map&&map.invalidateSize();render()});
-function appIcon(){try{const c=document.createElement('canvas');c.width=c.height=180;const x=c.getContext('2d');x.fillStyle='#0f3a22';x.fillRect(0,0,180,180);x.fillStyle='#1f6b3c';x.beginPath();x.ellipse(90,128,70,24,0,0,7);x.fill();x.fillStyle='#fff';x.fillRect(86,30,7,100);x.fillStyle='#ffd21f';x.beginPath();x.moveTo(93,30);x.lineTo(140,48);x.lineTo(93,66);x.fill();const l=document.createElement('link');l.rel='apple-touch-icon';l.href=c.toDataURL('image/png');document.head.appendChild(l)}catch(e){}}
 function boot(){if(typeof L==='undefined'){document.body.insertAdjacentHTML('beforeend','<div id="picker" style="display:grid;place-items:center"><p>Map library didn\'t load. Check your signal and reload.</p></div>');return}
   initMap();$('#rbArcs').classList.toggle('on',S.arcs);renderPicker();startGPS();
   const last=LS.get('last',null),c=last&&LS.get('course.'+last,null);
@@ -1233,7 +1252,8 @@ function boot(){if(typeof L==='undefined'){document.body.insertAdjacentHTML('bef
   const rf=new URLSearchParams(location.search).get('ref');if(rf&&!LS.get('ref',null)){LS.set('ref',rf.slice(0,8));try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}}
   render();updChips();LS.set('lastOpen',Date.now());track('open',{ref:LS.get('ref',null)||undefined,v:VER,sa:matchMedia('(display-mode: standalone)').matches?1:0,w:innerWidth});setTimeout(flushEv,4000);
   const jm=location.hash.match(/join=([A-Za-z0-9]{4,6})/);if(jm){try{history.replaceState(null,'',location.pathname)}catch(e){}joinRound(jm[1])}
-  else if(!PROF)setTimeout(()=>LS.get('intro',0)?openProfile(true):openIntro(true),600);else if(!PROF.id)syncProfile();else setTimeout(()=>{if(!PROF.code)syncProfile();else checkInbox();backupSoon()},2500)}
+  else if(!PROF)setTimeout(()=>LS.get('intro',0)?openProfile(true):openIntro(true),600);else if(!PROF.id)syncProfile();else setTimeout(()=>{if(!PROF.code)syncProfile();else checkInbox();backupSoon()},2500);
+  const sv=LS.get('seenVer',null);if(sv!==VER){LS.set('seenVer',VER);if(sv!==null||LS.get('intro',0))setTimeout(()=>{if($('#modal').hidden&&!(round&&round.demo))toast('Pin High just updated',"What's new",openChanges,8000)},4000)}}
 boot();
 }
 </script>
