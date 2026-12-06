@@ -10,6 +10,7 @@
 <meta name="theme-color" content="#0a130e">
 <title>Pin High</title>
 <link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/svg+xml" href="icon-rounded.svg">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -226,6 +227,15 @@ textarea{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rgba(2
 .rpc.on{border-color:var(--flag);background:rgba(255,210,31,.1)}
 .rpc small{display:block;color:var(--mute);font-size:12.5px;margin-top:1px}
 .rpi{width:34px;height:34px;border-radius:50%;background:var(--flag);color:#141a0e;display:grid;place-items:center;font-size:13px;font-weight:800;flex:none}
+#demoBar{position:fixed;z-index:520;left:12px;right:72px;top:calc(var(--st) + 66px);display:flex;align-items:center;gap:10px;background:#ffd21f;color:#141a0e;border-radius:14px;padding:8px 8px 8px 12px;font-size:13.5px;box-shadow:0 6px 18px rgba(0,0,0,.3)}
+#demoBar span{flex:1}#demoBar button{background:#141a0e;color:#ffd21f;border-radius:10px;padding:7px 10px;font-weight:700;font-size:13px;white-space:nowrap}
+#coach{position:fixed;z-index:1180;width:min(300px,calc(100vw - 32px));background:#f5f8f3;color:#0a130e;border-radius:16px;padding:14px 14px 10px;box-shadow:0 12px 34px rgba(0,0,0,.45);transition:top .25s,left .25s}
+#coach p{margin:0 0 10px;font:600 15px/1.4 Inter,sans-serif}
+#coach .cbtn{display:flex;justify-content:space-between;align-items:center}
+#coach .cbtn button{font-weight:700;font-size:14px;color:#55635a;padding:6px 4px}#coach .cbtn .go{background:#0a130e;color:#ffd21f;border-radius:10px;padding:8px 14px}
+#coach::after{content:"";position:absolute;left:var(--ax,50%);width:14px;height:14px;background:#f5f8f3;transform:translateX(-50%) rotate(45deg)}
+#coach.up::after{bottom:-6px}#coach.down::after{top:-6px}
+.ring{position:fixed;z-index:1170;border:3px solid #ffd21f;border-radius:16px;pointer-events:none;box-shadow:0 0 0 4000px rgba(0,0,0,.35);transition:all .25s}
 #gBody{display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px}
 #gDial{position:absolute;right:0;bottom:0;width:190px;height:190px;touch-action:none;opacity:.8;transition:opacity .5s}
 #gDial.act{opacity:1;transition:opacity .1s}
@@ -264,6 +274,8 @@ textarea{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rgba(2
   <button class="rb" id="rbEdit" aria-label="Map this hole"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
 </div>
 <div id="banner" hidden></div>
+<div id="demoBar" hidden><span><b>Demo hole</b> · nothing is saved</span><button id="demoExit">Pick my course</button></div>
+<div id="coach" hidden><p id="coachTxt"></p><div class="cbtn"><button id="coachSkip">Skip tour</button><button id="coachNext" class="go">Next</button></div></div>
 
 <section id="card"><div class="cardIn" id="cardIn"></div></section>
 
@@ -390,7 +402,7 @@ const dlUI={t:0,q:0,start(name){$('#dlName').textContent=name;$('#dl').hidden=fa
     this.t=setInterval(()=>{const el=$('#dlQuip');el.style.opacity=0;setTimeout(()=>{this.q=(this.q+1)%QUIPS.length;el.textContent=QUIPS[this.q];el.style.opacity=1},350)},3800)},
   set(stage,pct){$('#dlStage').textContent=stage;const v=Math.max(4,Math.min(97,pct));$('#dlFill').style.width=v+'%';const b=$('#dlBall');b.style.left=v+'%';b.style.transform='rotate('+(v*9)+'deg)'},
   end(ok){clearInterval(this.t);if(ok){this.set('Ready. Go get ’em.',100);setTimeout(()=>{$('#dl').hidden=true},380)}else $('#dl').hidden=true}};
-async function loadCourse(meta,{force}={}){
+async function loadCourse(meta,{force}={}){if(DEMO&&meta.key!==DEMO_COURSE)stopDemo();
   const cached=LS.get('course.'+meta.key,null);
   if(cached&&!force){setCourse(cached);refreshCourse(meta,true);return}
   const job=getCourse(meta,!!force);dlUI.start(meta.name);const f=(st,pc)=>dlUI.set(st,pc);job.subs.add(f);if(job.last)f(...job.last);let ok=false;
@@ -599,7 +611,7 @@ function drawHole(reframe){if(!C||!map)return;gStatic.clearLayers();target=null;
   updHeader();if(preview&&(!virt||reframe&&!editing)){virt=h.tee||(h.gc?dest(h.gc,180,150):C.center);updPlayerElev()}if(reframe)frame(true);render()}
 function onMapClick(e){const p=[e.latlng.lat,e.latlng.lng];if(editing)return editClick(p);
   const h=H();if(pinMode){if(!h.gc)return;const ok=h.gp?inPoly(p,h.gp)||dist(p,h.gc)<12:dist(p,h.gc)<30;if(!ok){toast('Tap on the green to place the pin');return}round.pins[h.n]=p;saveRound();track('pin');pinMode=false;$('#rbPin').classList.remove('on');drawHole(false);toast('Pin set for hole '+h.n,'Reset',()=>{delete round.pins[h.n];saveRound();drawHole(false)});return}
-  target=p;if(round)round.tg=(round.tg||0)+1;elevOf(p).then(()=>render());render()}
+  target=p;if(round)round.tg=(round.tg||0)+1;coachEvent('target');elevOf(p).then(()=>render());render()}
 
 /* ---------- render (card + dynamic layer) ---------- */
 let rq=0,dragging=false;function render(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;try{if(!dragging&&!editing)drawDyn();drawCard()}catch(err){console.error(err)}})}
@@ -656,7 +668,7 @@ $('#cardIn').addEventListener('click',e=>{const b=e.target.closest('[data-a]');i
 
 /* ---------- glance mode ---------- */
 let glanceOn=false;
-function setGlance(on){glanceOn=on;if(on&&round){round.g=(round.g||0)+1;if(round.g===1)track('glance')}$('#glance').hidden=!on;document.documentElement.style.background=on?'#000':'';const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=on?'#000000':'#0a130e';if(on){wake();drawGlance()}}
+function setGlance(on){if(on&&DEMO&&DEMO.step===3){$('#coach').hidden=true;const r=$('#cring');if(r)r.hidden=true}if(!on&&DEMO&&DEMO.step===3)setTimeout(()=>coachEvent('glance'),50);glanceOn=on;if(on&&round){round.g=(round.g||0)+1;if(round.g===1)track('glance')}$('#glance').hidden=!on;document.documentElement.style.background=on?'#000':'';const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=on?'#000000':'#0a130e';if(on){wake();drawGlance()}}
 $('#glance').onclick=()=>setGlance(false);
 /* thumb score dial: rotates with your thumb, snaps to each stroke with a little magnetism and a haptic tick */
 const hapt=(()=>{let lab=null;return ()=>{try{if(navigator.vibrate){navigator.vibrate(7);return}
@@ -728,6 +740,7 @@ function onFix(p){const c=[p.coords.latitude,p.coords.longitude],a=p.coords.accu
   const b=me.buf;if(b.length&&dist(wavg(b),c)<Math.max(5,a*.6)){b.push({c,a});if(b.length>12)b.shift()}else{me.buf=[{c,a}]}
   const w=wavg(me.buf);me.pos=w;me.acc=me.buf.length>1?Math.max(2,Math.min(...me.buf.map(x=>x.a))/Math.sqrt(me.buf.length/2)):a;me.t=Date.now();
   if(!pickerSorted&&!$('#picker').hidden){pickerSorted=true;renderPicker()}
+  if(DEMO){updChips();return}
   if(C&&preview&&dist(c,C.center)<3000){preview=false;toast('Live GPS locked on')}
   if(C&&!preview&&dist(c,C.center)>8000&&!virt)enterPreview(false);
   if(!preview){updPlayerElev();autoHole();autoGreenCapture();captureTee();render()}updChips()}
@@ -762,7 +775,7 @@ function pickClub(idx){const s0=shotLog[idx];if(!s0)return;
 
 /* ---------- scoring ---------- */
 function newRound(silent){const n=C?C.holes.length:18;const pl=S.players.slice();if(PROF&&PROF.name)pl[0]=PROF.name;round={course:C?C.key:null,courseName:C?C.name:'',pars:C?C.holes.map(h=>h.par):[],tee:S.tee,start:Date.now(),hole:0,players:pl,scores:pl.map(()=>Array(n).fill(null)),putts:Array(n).fill(null),fir:Array(n).fill(null),pins:{},chain:{},code:null,pids:pl.map((_,j)=>j?'l'+j:'me'),hcps:pl.map((_,j)=>j?null:(PROF?PROF.hcp:null)),pending:[]};saveRound();if(!silent)toast('New round started')}
-const saveRound=()=>{if(round)round.last=Date.now();LS.set('round',round)};
+const saveRound=()=>{if(round)round.last=Date.now();if(round&&round.demo)return;LS.set('round',round)};
 function openScore(i){const h=H(i);const ps=round.players;
   const row=(lab,sub,v,key,base)=>`<div class="pr"><div class="nm">${esc(lab)}${sub?'<small>'+esc(sub)+'</small>':''}</div><div class="step"><button data-k="${key}" data-d="-1" data-b="${base}">−</button><span class="v ${v==null?'null':''}" data-k="${key}" data-set="${base}">${v==null?'–':v}</span><button data-k="${key}" data-d="1" data-b="${base}">+</button></div></div>`;
   const body=()=>round.players.map((p,j)=>row(p,round.hcps&&round.hcps[j]!=null?'hcp '+round.hcps[j]:'',round.scores[j][i],'s'+j,h.par)).join('')+row('Putts','yours',round.putts[i],'pt',2)+(h.par>3?`<div class="pr"><div class="nm">Fairway</div><div class="fir">${['L','Hit','R'].map(x=>`<button data-f="${x}" class="${round.fir[i]===x?'on':''}">${x}</button>`).join('')}</div></div>`:'');
@@ -829,13 +842,13 @@ function openProfile(first){const p=PROF||{name:(S.players[0]&&S.players[0]!=='M
       const dr=parseInt(m.querySelector('#pfD').value,10),i7=parseInt(m.querySelector('#pfI').value,10);
       if(dr>100&&(dr!==dr0||(i7||'')!==i70)){S.clubs=bagFrom(dr,i7>60?i7:null);S.bagV=2}
       if(!PROF)track('signup',{hcp,dr:dr||null,i7:i7||null});PROF={...(PROF||{}),name,hcp};LS.set('profile',PROF);S.players[0]=name;saveS();
-      if(round){round.players[0]=name;round.hcps=round.hcps||[];round.hcps[0]=hcp;saveRound()}closeModal();syncProfile();render();if(tab==='set')renderSet();if(tab==='card')renderCard();toast('Saved')}})}
+      if(round){round.players[0]=name;round.hcps=round.hcps||[];round.hcps[0]=hcp;saveRound()}const wasFirst=first;closeModal();syncProfile();render();if(tab==='set')renderSet();if(wasFirst&&!C&&!pendingJoin){const P=me.pos,near=P&&PRESETS.some(x=>dist(P,x.center)<2500);if(!near)setTimeout(startDemo,300)}if(tab==='card')renderCard();toast('Saved')}})}
 async function loadStats(){const el=$('#pStats');if(!el||!PROF||!PROF.id)return;try{const st=await api('profile/'+PROF.id+'/stats');if(!$('#pStats'))return;
   const f=(v,u='')=>v==null?'–':v+u;
   $('#pStats').innerHTML=`<div class="stats" style="margin:4px 0 10px"><div class="stat"><b>${st.played}</b><span>Rounds</span></div><div class="stat"><b>${f(st.avg18)}</b><span>Avg 18</span></div><div class="stat"><b>${f(st.best18)}</b><span>Best 18</span></div><div class="stat"><b>${f(st.puttsPer18)}</b><span>Putts / 18</span></div><div class="stat"><b>${f(st.fir,'%')}</b><span>Fairways</span></div><div class="stat"><b>${f(st.gir,'%')}</b><span>Greens</span></div></div>`+
    st.rounds.slice(0,6).map(r=>`<div class="row"><div class="grow">${esc(r.course)}<small>${new Date(r.date).toLocaleDateString()} · ${r.holes} holes</small></div><b class="num" style="font-size:22px">${r.score}</b><span class="mutetxt" style="width:3em;text-align:right">${r.toPar===0?'E':(r.toPar>0?'+':'')+r.toPar}</span></div>`).join('')}catch(e){}}
 function manualOV(){const o={};Object.entries(OV).forEach(([n,v])=>{if(v&&!v.auto&&v.gc)o[n]={tee:v.tee||null,gc:v.gc,gp:v.gp||null}});return o}
-function markScore(j,i){if(!round)return;if(!round.started){round.started=1;track('round_start',{n:C&&C.name,tee:S.tee,players:round.players.length})}if(!round.code){if(PROF&&PROF.id)ensureServerRound().catch(()=>{});return}
+function markScore(j,i){if(!round||round.demo)return;if(!round.started){round.started=1;track('round_start',{n:C&&C.name,tee:S.tee,players:round.players.length})}if(!round.code){if(PROF&&PROF.id)ensureServerRound().catch(()=>{});return}
   const it={player:round.pids[j],hole:i+1,strokes:round.scores[j][i],updated:Date.now()};if(j===0){it.putts=round.putts[i];it.fir=round.fir[i]}
   round.pending=(round.pending||[]).filter(x=>!(x.player===it.player&&x.hole===it.hole));round.pending.push(it);saveRound();flush()}
 async function ensureServerRound(){if(round.code)return round.code;if(!PROF||!PROF.id||!C)throw new Error('Create your profile first');if(creating)return creating;
@@ -882,7 +895,7 @@ async function joinRound(code){code=String(code).toUpperCase().replace(/[^A-Z0-9
 const SUPPORT={venmo:'SpencerCallahan',label:'Buy me a beer'}; // set venmo to your @handle (no @) to turn on the tip jar
 function roundHas(r){return r&&r.scores&&r.scores[0]&&r.scores[0].some(v=>v!=null)}
 function roundStale(r){if(!r)return false;const age=Date.now()-(r.last||r.start||0);const day=new Date(r.start).toDateString()!==new Date().toDateString();return age>10*3600e3||(day&&age>3*3600e3)}
-function archiveRound(r){if(!roundHas(r))return false;try{const pars=r.pars&&r.pars.length?r.pars:[];const s0=r.scores[0];const pl=s0.map((v,i)=>v!=null?i:-1).filter(i=>i>=0);const sc=pl.reduce((a,i)=>a+s0[i],0),pr=pl.reduce((a,i)=>a+(pars[i]||4),0);
+function archiveRound(r){if(!roundHas(r)||r.demo)return false;try{const pars=r.pars&&r.pars.length?r.pars:[];const s0=r.scores[0];const pl=s0.map((v,i)=>v!=null?i:-1).filter(i=>i>=0);const sc=pl.reduce((a,i)=>a+s0[i],0),pr=pl.reduce((a,i)=>a+(pars[i]||4),0);
     track('round_end',{n:r.courseName,tee:r.tee,score:sc,toPar:sc-pr,holes:pl.length,players:r.players.length,putts:pl.reduce((a,i)=>a+(r.putts&&r.putts[i]||0),0),fir:pl.filter(i=>r.fir&&r.fir[i]==='Hit').length,group:r.code?1:0,glances:r.g||0,targets:r.tg||0,mins:Math.round(((r.last||Date.now())-r.start)/60000),scores:s0},r.course)}catch(e){}const c=LS.get('course.'+r.course,null);const h=LS.get('history',[]);
   const rec={id:'r'+(r.start||Date.now()),course:r.course,courseName:r.courseName||(c&&c.name)||'Golf round',pars:(r.pars&&r.pars.length?r.pars:(c?c.holes.map(x=>x.par):[])),tee:r.tee||'',start:r.start,end:r.last||Date.now(),
     players:r.players,hcps:r.hcps||[],scores:r.scores,putts:r.putts,fir:r.fir,code:r.code||null,posted:false};
@@ -994,6 +1007,38 @@ function renderStats(){const p=$('#pStats'),d=statsData(),f=(v,dp=1,u='')=>v==nu
    <h3>Scoring by par</h3><div class="stats">${[3,4,5].map(k=>`<div class="stat"><b>${d.byPar[k]==null?'–':(d.byPar[k]>=0?'+':'')+d.byPar[k].toFixed(2)}</b><span>Par ${k}s, vs par</span></div>`).join('')}</div>
    ${d.full.length?`<h3>Rounds that count</h3><div class="box">${d.full.slice(-8).reverse().map(r=>`<div class="row"><div class="grow">${esc(r.courseName)}<small>${new Date(r.start).toLocaleDateString(undefined,{month:'short',day:'numeric'})} · ${esc(r.tee||'')} · ${r.cr}/${r.slope}</small></div><span class="mutetxt" style="font-size:13px">diff ${r.d.toFixed(1)}</span><b class="num" style="font-size:22px;width:2.4em;text-align:right">${r.ags}</b></div>`).join('')}</div>`:''}`;
   const u=$('#useIdx');if(u)u.onclick=()=>{PROF.hcp=d.index;LS.set('profile',PROF);syncProfile();if(round){round.hcps=round.hcps||[];round.hcps[0]=d.index;saveRound()}renderStats();toast('Handicap set to '+d.index.toFixed(1))}}
+
+/* ---------- demo hole: what a new golfer sees before they're at a course ---------- */
+const DEMO_COURSE='clt-myers';let DEMO=null;
+async function startDemo(){const pr=PRESETS.find(p=>p.key===DEMO_COURSE);if(!pr)return;track('demo');DEMO={walk:0,step:-1};
+  await loadCourse({key:pr.key,name:pr.name,center:pr.center,preset:pr});if(!DEMO||!C||C.key!==DEMO_COURSE)return;
+  round={course:C.key,courseName:C.name,pars:C.holes.map(h=>h.par),tee:S.tee,start:Date.now(),hole:0,players:[PROF&&PROF.name||'You'],scores:[Array(C.holes.length).fill(null)],putts:Array(C.holes.length).fill(null),fir:Array(C.holes.length).fill(null),pins:{},chain:{},code:null,pids:['me'],hcps:[null],pending:[],demo:1};
+  hi=0;const h=H();preview=true;$('#picker').hidden=true;$('#demoBar').hidden=false;showTab('play');drawHole(true);
+  const line=h.line||[h.tee||C.center,h.gc||C.center];let len=0;for(let k=1;k<line.length;k++)len+=dist(line[k-1],line[k]);virt=alongLine(line,Math.max(.3,1-165/Math.max(len,1)));frame(true);updPlayerElev();render();updChips();
+  clearInterval(DEMO.walk);DEMO.walk=setInterval(demoWalk,2600);setTimeout(()=>coachGo(0),900)}
+function alongLine(line,f){let tot=0;for(let i=1;i<line.length;i++)tot+=dist(line[i-1],line[i]);let want=tot*f;for(let i=1;i<line.length;i++){const d=dist(line[i-1],line[i]);if(want<=d)return dest(line[i-1],bearing(line[i-1],line[i]),want);want-=d}return line[line.length-1]}
+function demoWalk(){if(!DEMO||dragging||glanceOn||!C)return;const h=H(),G=pinOf(h)||h.gc;if(!G||!virt)return;const d=dist(virt,G);if(d<25)return;virt=dest(virt,bearing(virt,G),Math.min(7,d-25));updPlayerElev();render()}
+function stopDemo(){if(!DEMO)return;clearInterval(DEMO.walk);DEMO=null;coachEnd();$('#demoBar').hidden=true;round=null;LS.del('round');LS.del('last');preview=false;virt=null;target=null}
+$('#demoExit').onclick=()=>{track('demo_exit');stopDemo();choosePlay()};
+const COACH=[
+  {sel:'#cardIn .fcb',t:'Live yardages to the front, middle and back of the green. Your dot is walking up the fairway, so watch them count down.'},
+  {sel:'#cardIn .plays',t:'"Plays like" adds the real elevation, live wind and temperature, then picks your club from your bag.'},
+  {sel:'#map',t:'Tap anywhere on the map to drop a target. You get the distance to it and from it to the green.',wait:'target',center:1},
+  {sel:'#cardIn [data-a=glance]',t:'Tap the big number for Glance: a dark, battery-friendly screen you can leave on all round. Tap it again to come back.',wait:'glance'},
+  {sel:'#cardIn .stp',t:'Score with one tap. The middle is par, minus for birdie, plus for bogey. Your group can share one live card.'},
+  {sel:'#demoExit',t:'That\'s the tour. When you\'re at a course, tap here, pick it, and you\'re playing.',last:1}];
+function coachGo(i){if(!DEMO)return;DEMO.step=i;const st=COACH[i];if(!st){coachEnd();return}const el=$(st.sel);if(!el){coachGo(i+1);return}
+  let ring=$('#cring');if(!ring){ring=document.createElement('div');ring.id='cring';ring.className='ring';document.body.appendChild(ring)}
+  const r=el.getBoundingClientRect(),box=st.center?{left:innerWidth*.2,top:innerHeight*.32,width:innerWidth*.6,height:innerHeight*.22}:{left:r.left-6,top:r.top-6,width:r.width+12,height:r.height+12};
+  Object.assign(ring.style,{left:box.left+'px',top:box.top+'px',width:box.width+'px',height:box.height+'px'});ring.hidden=false;
+  const c=$('#coach');$('#coachTxt').textContent=st.t;$('#coachNext').textContent=st.last?'Got it':st.wait?'Skip this':'Next';c.hidden=false;
+  const cw=c.offsetWidth,ch=c.offsetHeight,cx=Math.max(16,Math.min(innerWidth-cw-16,box.left+box.width/2-cw/2));const above=box.top-ch-14>60;
+  c.style.left=cx+'px';c.style.top=(above?box.top-ch-14:box.top+box.height+14)+'px';c.className=above?'up':'down';c.style.setProperty('--ax',Math.max(18,Math.min(cw-18,box.left+box.width/2-cx))+'px')}
+function coachEnd(){$('#coach').hidden=true;const r=$('#cring');if(r)r.hidden=true;if(DEMO)DEMO.step=-1}
+function coachEvent(kind){if(DEMO&&DEMO.step>=0&&COACH[DEMO.step]&&COACH[DEMO.step].wait===kind){const n=DEMO.step+1;coachEnd();setTimeout(()=>coachGo(n),kind==='target'?900:400)}}
+$('#coachNext').onclick=()=>{const i=DEMO?DEMO.step:-1;coachEnd();if(DEMO&&COACH[i]&&!COACH[i].last)setTimeout(()=>coachGo(i+1),150)};
+$('#coachSkip').onclick=()=>{track('demo_skip_tour');coachEnd()};
+window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)});
 
 /* ---------- feedback ---------- */
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
@@ -1108,14 +1153,15 @@ document.addEventListener('click',e=>{const a=e.target.closest('a[href*="venmo.c
 let pickerSorted=false;
 function choosePlay(){showTab('play');$('#picker').hidden=false;renderPicker()}
 function renderPicker(){const P=me.pos;const list=PRESETS.map(p=>({p,d:P?dist(P,p.center):null})).sort((a,b)=>a.d!=null&&b.d!=null?a.d-b.d:(a.p.key==='hlj'?-1:b.p.key==='hlj'?1:a.p.name.localeCompare(b.p.name)));
-  $('#presetList').innerHTML=(C?`<button class="course" id="pkBack" style="text-align:center"><b>Back to ${esc(C.name)}</b></button>`:'')+`<form class="sform" id="codeF"><input id="codeQ" placeholder="Got a round code from a friend?" autocapitalize="characters" autocomplete="off"><button>Join</button></form>
+  const newbie=!LS.get('history',[]).length&&!(round&&roundHas(round)&&!round.demo);
+  $('#presetList').innerHTML=(C&&!DEMO?`<button class="course" id="pkBack" style="text-align:center"><b>Back to ${esc(C.name)}</b></button>`:'')+(newbie?`<button class="course" id="pkDemo" style="border-color:var(--flag)"><b>Not at the course yet? Try a demo hole</b><small>Walk a real hole with live yardages, wind and glance mode. Takes a minute.</small></button>`:'')+`<form class="sform" id="codeF"><input id="codeQ" placeholder="Got a round code from a friend?" autocapitalize="characters" autocomplete="off"><button>Join</button></form>
    <h3 style="margin:18px 0 8px;font-size:13px;color:var(--mute)">Charlotte courses${P?' · nearest first':''}</h3>`+
    list.map(({p,d},k)=>`<button class="course ${k===0?'hero':''}" data-pre="${p.key}"><span class="dist">${d!=null?(d/1609.34).toFixed(d<16000?1:0)+' mi':''}</span><b>${esc(p.name)}</b><small>${esc(p.city)}</small></button>`).join('')+recentHtml();
   $$('#presetList [data-pre]').forEach(b=>b.onclick=()=>{const p=PRESETS.find(x=>x.key===b.dataset.pre);loadCourse({key:p.key,name:p.name,center:p.center,preset:p})});
   $$('#presetList [data-rec]').forEach(b=>b.onclick=()=>{const c=LS.get('course.'+b.dataset.rec,null);if(c)setCourse(c)});
   $('#codeF').onsubmit=e=>{e.preventDefault();const v=$('#codeQ').value.trim();if(v)joinRound(v)};
   if(P&&list[0]&&list[0].d<3000){const n=list[0].p;prefetchCourse({key:n.key,name:n.name,center:n.center,preset:n})}
-  const bk=$('#pkBack');if(bk)bk.onclick=()=>{$('#picker').hidden=true;frame(true)}}
+  const bk=$('#pkBack');if(bk)bk.onclick=()=>{$('#picker').hidden=true;frame(true)};const dm=$('#pkDemo');if(dm)dm.onclick=()=>startDemo()}
 function recentHtml(){const ks=LS.get('recent',[]).filter(k=>!PRESETS.some(p=>p.key===k));return ks.map(k=>{const c=LS.get('course.'+k,null);return c?`<button class="course" data-rec="${esc(k)}"><b>${esc(c.name)}</b><small>Played before · saved offline</small></button>`:''}).join('')}
 function resultList(items){$('#results').innerHTML=items.length?items.map((r,i)=>`<button class="course" data-r="${i}"><b>${esc(r.name)}</b><small>${esc(r.sub||'')}</small></button>`).join(''):'<p class="sub">No courses found.</p>';
   $$('#results [data-r]').forEach(b=>b.onclick=()=>{const r=items[+b.dataset.r];const lib=libFor(r.name,r.center);if(lib){loadCourse({key:lib.key,name:lib.name,center:lib.center,preset:lib});return}loadCourse({key:r.key,name:r.name,center:r.center,bb:r.bb});const rc=LS.get('recent',[]).filter(k=>k!==r.key);rc.unshift(r.key);LS.set('recent',rc.slice(0,8))})}
@@ -1130,7 +1176,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='24';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='26';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});

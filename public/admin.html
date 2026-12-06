@@ -70,7 +70,7 @@ tr:last-child td{border-bottom:0}
 const $=s=>document.querySelector(s);
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 let prof=null;try{prof=JSON.parse(localStorage.getItem('ph.profile')||'null')}catch(e){}
-const KIND={open:'App opens',signup:'Sign-ups',course:'Course loads',round_start:'Rounds started',round_end:'Rounds finished',glance:'Glance mode',shot:'Shots tracked',invite:'Invites sent',join:'Joined a group',map_edit:'Hole map edits',map_reset:'Hole resets',feedback:'Feedback sent',tip:'Tip button taps',ghin:'GHIN copies',share:'Shared a card',north:'North-up toggles',pin:'Pin moved'};
+const KIND={open:'App opens',signup:'Sign-ups',course:'Course loads',round_start:'Rounds started',round_end:'Rounds finished',glance:'Glance mode',shot:'Shots tracked',invite:'Invites sent',join:'Joined a group',map_edit:'Hole map edits',map_reset:'Hole resets',feedback:'Feedback sent',tip:'Tip button taps',ghin:'GHIN copies',share:'Shared a card',north:'North-up toggles',pin:'Pin moved',radio:'Radio Paradise',editor:'Course editor',demo:'Started the demo',demo_exit:'Finished the demo',demo_skip_tour:'Skipped the tour'};
 const fmtD=t=>t?new Date(t).toLocaleDateString(undefined,{month:'short',day:'numeric'}):'–';
 const ago=t=>{if(!t)return '–';const m=(Date.now()-t)/60000;if(m<60)return Math.max(1,Math.round(m))+'m ago';if(m<1440)return Math.round(m/60)+'h ago';return Math.round(m/1440)+'d ago'};
 const tp=v=>v==null?'–':v===0?'E':(v>0?'+':'')+v;
