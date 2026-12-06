@@ -206,9 +206,11 @@ table.sc{border-collapse:collapse;width:100%;font-size:15px}
 .vx{position:relative}.vx span{position:absolute;left:-6px;top:-6px;width:12px;height:12px;border-radius:50%;background:var(--flag);border:2px solid #141a0e}
 #glance{position:fixed;left:0;right:0;top:0;height:100vh;height:100lvh;z-index:1150;background:#000;box-shadow:0 300px 0 #000;color:#c9c9c9;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:10px;padding:calc(var(--st) + 20px) 16px calc(var(--sb) + 20px);text-align:center}
 #gWind{display:flex;align-items:center;gap:12px;margin-top:14px;color:#6c6c6c;font:500 16px Inter,sans-serif}
-#gwFlag{transform-box:view-box;transform-origin:28px 28px;animation:flap var(--fs,1s) ease-in-out infinite alternate}
-#gwFlag.calm{animation:none;transform:scale(.55,.8)}
-@keyframes flap{from{transform:scaleY(1)}to{transform:scaleY(.42) skewX(-7deg)}}
+#gMusic{position:absolute;left:calc(16px + env(safe-area-inset-left,0px));bottom:calc(var(--sb) + 22px);display:flex;align-items:center;gap:10px;max-width:46vw;padding:0;background:none;border:0;color:#7a7a7a;text-align:left}
+#gMusic .gmi{flex:none;width:52px;height:52px;border-radius:50%;border:1.5px solid #262626;display:grid;place-items:center}
+#gMusic .gmi svg{width:18px;height:18px;fill:#8a8a8a}
+#gMusic .gmt{font:500 12px/1.25 Inter,sans-serif;color:#555;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
+#gMusic:active .gmi{background:#111}
 #gFoot{display:flex;flex-direction:column;align-items:center;margin-top:10px}
 .stp{display:grid;grid-template-columns:46px minmax(0,1fr) 46px;gap:6px;height:46px}
 .stp>button{border-radius:14px;background:var(--glass2);border:1px solid var(--line);font-size:24px;font-weight:600;display:grid;place-items:center}
@@ -318,7 +320,7 @@ textarea{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rgba(2
   <div class="dlq" id="dlQuip">Get some putts in, bud.</div><div class="dlf">First time only. After this it opens instantly, for you and everyone else.</div></div></div>
 <div id="load" hidden><div><span class="spin"></span><span id="loadTxt">Loading…</span></div></div>
 <div id="toast" hidden></div>
-<div id="glance" hidden><div id="gBody"></div><div id="gWind" hidden><svg viewBox="0 0 56 56" width="58" height="58" aria-hidden="true"><circle cx="28" cy="28" r="25" fill="none" stroke="#1f1f1f" stroke-width="1.5"/><path d="M28 5.5l2.6 4.2h-5.2z" fill="#3a3a3a"/><g id="gwRot"><path id="gwFlag" d="M28 25.6Q39 22.6 50 28Q39 33.4 28 30.4Z" fill="#9a7c14"/></g><circle cx="28" cy="28" r="2.3" fill="#5a5a5a"/></svg><span id="gwTxt"></span></div><div id="gFoot"></div><div id="gDial" aria-label="Score dial"><svg viewBox="0 0 190 190"><g id="gdRing"></g></svg></div></div>
+<div id="glance" hidden><div id="gBody"></div><div id="gWind" hidden><svg viewBox="0 0 56 56" width="58" height="58" aria-hidden="true"><circle cx="28" cy="28" r="25" fill="none" stroke="#1f1f1f" stroke-width="1.5"/><path d="M28 5.5l2.6 4.2h-5.2z" fill="#3a3a3a"/><g id="gwRot"></g><circle cx="28" cy="28" r="2.3" fill="#5a5a5a"/></svg><span id="gwTxt"></span></div><div id="gFoot"></div><button id="gMusic" hidden aria-label="Pause music"><span class="gmi"></span><span class="gmt"></span></button><div id="gDial" aria-label="Score dial"><svg viewBox="0 0 190 190"><g id="gdRing"></g></svg></div></div>
 
 <script>
 {
@@ -370,7 +372,7 @@ const PRESETS=LIB.map(c=>({...c,match:new RegExp(c.match,'i')}));
 function libFor(name,center){return PRESETS.find(p=>p.match.test(name||'')&&(!center||dist(center,p.center)<6000))||null}
 
 /* ---------- state ---------- */
-const DEF={units:'yd',tee:'Blue',players:['Me'],elevPct:100,useElev:true,useWind:true,useTemp:true,baseTemp:72,arcs:true,wake:true,
+const DEF={gDial:false,units:'yd',tee:'Blue',players:['Me'],elevPct:100,useElev:true,useWind:true,useTemp:true,baseTemp:72,arcs:true,wake:true,
  clubs:[['Dr',255],['3W',232],['5W',215],['4H',200],['5i',187],['6i',176],['7i',165],['8i',153],['9i',140],['PW',127],['GW',112],['SW',96],['LW',78]]};
 const S=Object.assign({},DEF,LS.get('settings',{}));
 const saveS=()=>LS.set('settings',S);
@@ -679,7 +681,7 @@ $('#cardIn').addEventListener('click',e=>{const b=e.target.closest('[data-a]');i
 
 /* ---------- glance mode ---------- */
 let glanceOn=false;
-function setGlance(on){if(on&&DEMO&&DEMO.step===3){$('#coach').hidden=true;const r=$('#cring');if(r)r.hidden=true}if(!on&&DEMO&&DEMO.step===3)setTimeout(()=>coachEvent('glance'),50);glanceOn=on;if(on&&round){round.g=(round.g||0)+1;if(round.g===1)track('glance')}$('#glance').hidden=!on;document.documentElement.style.background=on?'#000':'';const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=on?'#000000':'#0a130e';if(on){wake();drawGlance()}}
+function setGlance(on){if(on&&DEMO&&DEMO.step===3){$('#coach').hidden=true;const r=$('#cring');if(r)r.hidden=true}if(!on&&DEMO&&DEMO.step===3)setTimeout(()=>coachEvent('glance'),50);glanceOn=on;if(on&&round){round.g=(round.g||0)+1;if(round.g===1)track('glance')}$('#glance').hidden=!on;document.documentElement.style.background=on?'#000':'';const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=on?'#000000':'#0a130e';if(on){wake();dialEl.hidden=!S.gDial;drawGlance()}}
 $('#glance').onclick=()=>setGlance(false);
 /* thumb score dial: rotates with your thumb, snaps to each stroke with a little magnetism and a haptic tick */
 const hapt=(()=>{let lab=null;return ()=>{try{if(navigator.vibrate){navigator.vibrate(7);return}
@@ -696,7 +698,7 @@ function dialDraw(){const h=H(),par=h.par,cx=190,cy=190,step=18;let t='';
     t+=`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" text-anchor="middle" dominant-baseline="central" font-family="Barlow Condensed,sans-serif" font-weight="700" font-size="${on?24:17}" fill="${on?(DL.set?'#c4c4c4':'#808080'):'#4c4c4c'}" opacity="${(.35+.65*fade).toFixed(2)}">${s}</text>`;
     const r1=117,r2=122;t+=`<line x1="${cx+r1*Math.cos(a)}" y1="${cy+r1*Math.sin(a)}" x2="${cx+r2*Math.cos(a)}" y2="${cy+r2*Math.sin(a)}" stroke="#3c3c3c" stroke-width="2"/>`}
   const ia=225*D2R;t+=`<circle cx="${cx+108*Math.cos(ia)}" cy="${cy+108*Math.sin(ia)}" r="3" fill="${DL.drag?'#b0b0b0':'#5e5e5e'}"/>`;
-  const k=String(DL.val-par);t+=`<text x="${cx-62}" y="${cy-30}" text-anchor="middle" font-family="Inter,sans-serif" font-size="11" font-weight="600" fill="${DL.drag?'#9a9a9a':'#555'}">${DL.set||DL.drag?(SNAME[k]||(DL.val-par>0?'+':'')+(DL.val-par)):'score'}</text>`;
+  const k=String(DL.val-par);t+=`<text x="${cx-62}" y="${cy-36}" text-anchor="middle" font-family="Inter,sans-serif" font-size="10" font-weight="600" fill="#444">HOLE ${h.n}</text><text x="${cx-62}" y="${cy-22}" text-anchor="middle" font-family="Inter,sans-serif" font-size="11" font-weight="600" fill="${DL.drag?'#9a9a9a':'#555'}">${DL.set||DL.drag?(SNAME[k]||(DL.val-par>0?'+':'')+(DL.val-par)):'not scored'}</text>`;
   $('#gdRing').innerHTML=t}
 function dialAnim(){if(DL.raf)return;const tick=()=>{const d=DL.target-DL.disp;DL.disp+=d*(DL.drag?.32:.18);if(Math.abs(d)<.002&&!DL.drag)DL.disp=DL.target;dialDraw();DL.raf=Math.abs(DL.target-DL.disp)>.002||DL.drag?requestAnimationFrame(tick):0};DL.raf=requestAnimationFrame(tick)}
 const dAng=e=>{const r=dialEl.getBoundingClientRect();return Math.atan2(e.clientY-r.bottom,e.clientX-r.right)/D2R};
@@ -707,13 +709,25 @@ dialEl.addEventListener('pointermove',e=>{if(!DL.drag)return;let a=dAng(e);if(a<
 const dialEnd=()=>{if(!DL.drag)return;const moved=DL.drag.moved;DL.drag=null;DL.target=DL.val;dialEl.classList.remove('act');
   if(moved&&round){round.scores[0][hi]=DL.val;DL.set=true;markScore(0,hi);saveRound();hapt();render()}dialAnim()};
 dialEl.addEventListener('pointerup',dialEnd);dialEl.addEventListener('pointercancel',dialEnd);
-function drawGlance(){const g=$('#gBody');dialSync();const h=H(),P=pos(),G=pinOf(h)||h.gc;const head=`<div class="gh">Hole ${h.n} · Par ${h.par}${h.hcp?' · Hcp '+h.hcp:''}</div>`;
+/* a cloth flag flying downwind from the pin: ripples travel to the fly end, faster and longer in more wind */
+let wfKey='';
+function flagPath(L,A,ph,droop){const n=10,top=[],bot=[];for(let i=0;i<=n;i++){const u=i/n,x=28+u*L,hw=5-1*u,w=A*(.25+.75*u)*Math.sin(u*Math.PI*2.4-ph)+droop*u*u;top.push(x.toFixed(2)+' '+(28-hw+w).toFixed(2));bot.push(x.toFixed(2)+' '+(28+hw+w).toFixed(2))}
+  return 'M'+top.join(' L')+' L'+bot.reverse().join(' L')+'Z'}
+function windFlag(ws){const b=ws<2?0:Math.min(30,Math.round(ws));const key=String(b);if(key===wfKey)return;wfKey=key;const g=$('#gwRot');
+  if(!b){g.innerHTML=`<path d="${flagPath(9,0,0,5)}" fill="#6e5a10"/>`;return}
+  const L=Math.min(22,11+b*.55),A=Math.min(2.8,.7+b*.11),dur=Math.max(.32,1.5-b*.05).toFixed(2),fr=[0,1,2,3,4,5].map(k=>flagPath(L,A,k/6*Math.PI*2,0));fr.push(fr[0]);
+  g.innerHTML=`<path d="${fr[0]}" fill="#9a7c14"><animate attributeName="d" dur="${dur}s" repeatCount="indefinite" values="${fr.join(';')}"/></path><path d="${fr[0]}" fill="#000" opacity=".22" transform="translate(0 .9)"><animate attributeName="d" dur="${dur}s" begin="-${(dur/5).toFixed(2)}s" repeatCount="indefinite" values="${fr.join(';')}"/></path>`}
+function glanceMusic(){const b=$('#gMusic');if(!b)return;const on=!!radio.ch;b.hidden=!on||!glanceOn;if(!on)return;const playing=radio.a&&!radio.a.paused;
+  b.querySelector('.gmi').innerHTML=playing?'<svg viewBox="0 0 24 24"><rect x="6" y="5" width="4" height="14" rx="1"/><rect x="14" y="5" width="4" height="14" rx="1"/></svg>':'<svg viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></svg>';
+  b.querySelector('.gmt').textContent=playing?(radio.np||'Radio Paradise · '+radio.ch.name):'Paused';b.setAttribute('aria-label',playing?'Pause music':'Play music')}
+$('#gMusic').addEventListener('click',e=>{e.stopPropagation();if(!radio.a||!radio.ch)return;if(radio.a.paused)radio.a.play().catch(()=>{});else radio.a.pause();glanceMusic()});
+function drawGlance(){const g=$('#gBody');glanceMusic();dialSync();const h=H(),P=pos(),G=pinOf(h)||h.gc;const head=`<div class="gh">Hole ${h.n} · Par ${h.par}${h.hcp?' · Hcp '+h.hcp:''}</div>`;
   if(!G||!P){g.innerHTML=head+`<div class="gl" style="font-size:18px">${!G?'This hole isn\'t mapped yet':'Waiting for GPS…'}</div>`;$('#gFoot').innerHTML='<div class="gx">Tap anywhere to exit</div>';$('#gWind').hidden=true;return}
   const dC=dist(P,G);let fb,est=false;if(h.gp)fb=frontBack(P,h.gp,G);else{fb=[Math.max(0,dC-12/YD),dC+12/YD];est=true}
   const eP=playerElev!=null&&playerElevAt&&dist(playerElevAt,P)<25?playerElev:null;const pl=playsLike(dC,P,G,eP,eAt(h.gc));const cl=clubFor(pl.plays);
   const pY=Math.round(pl.plays*(S.units==='yd'?1:1/YD));const e=pl.parts.find(x=>x.k==='e');
   const gw=$('#gWind');if(wx){gw.hidden=false;const b=bearing(P,G),rot=wx.wd+180-b-90,head=wx.ws*Math.cos((wx.wd-b)*D2R),calm=wx.ws<2;
-    $('#gwRot').setAttribute('transform','rotate('+rot.toFixed(1)+' 28 28)');const f=$('#gwFlag');f.style.setProperty('--fs',Math.max(.18,1.5-wx.ws*.065).toFixed(2)+'s');f.classList.toggle('calm',calm);
+    $('#gwRot').setAttribute('transform','rotate('+rot.toFixed(1)+' 28 28)');windFlag(calm?0:wx.ws);
     $('#gwTxt').textContent=calm?'Calm':Math.round(wx.ws)+(wx.wg>wx.ws+4?'–'+Math.round(wx.wg):'')+' mph · '+(head>2?'into you':head<-2?'helping':'cross')}else gw.hidden=true;
   const wind='';
   const acc=preview?'Preview':(me.pos?'GPS ±'+Math.round((me.acc||0)*U())+' '+(S.units==='yd'?'yd':'m'):'');const sc=round&&round.scores[0][h.n-1];
@@ -1015,7 +1029,7 @@ function radioPlay(ch){track('radio',{ch:ch.id});
 function radioStop(){if(radio.a){radio.a.pause();radio.a.removeAttribute('src');radio.a.load()}radio.ch=null;radio.np='';clearInterval(radio.t);radioUI()}
 async function radioNow(){if(!radio.ch)return;try{const r=await fetchT('https://api.radioparadise.com/api/now_playing?chan='+radio.ch.id,{},8000);const j=await r.json();const np=[j.artist,j.title].filter(Boolean).join(' – ');if(np){radio.np=np;radioMeta();radioUI()}}catch(e){}}
 function radioMeta(){if(!('mediaSession' in navigator)||!radio.ch)return;try{navigator.mediaSession.metadata=new MediaMetadata({title:radio.np||'Radio Paradise',artist:'Radio Paradise · '+radio.ch.name,album:'Pin High'});navigator.mediaSession.setActionHandler('play',()=>radio.a&&radio.a.play());navigator.mediaSession.setActionHandler('pause',()=>radio.a&&radio.a.pause())}catch(e){}}
-function radioUI(){const on=!!(radio.ch&&radio.a&&!radio.a.paused);$('#rbRadio').classList.toggle('on',on);const m=$('#rpBox');if(m)m.innerHTML=radioBody()}
+function radioUI(){glanceMusic();const on=!!(radio.ch&&radio.a&&!radio.a.paused);$('#rbRadio').classList.toggle('on',on);const m=$('#rpBox');if(m)m.innerHTML=radioBody()}
 function radioBody(){return RP.map(ch=>{const cur=radio.ch&&radio.ch.id===ch.id,playing=cur&&radio.a&&!radio.a.paused;return `<button class="rpc ${cur?'on':''}" data-ch="${ch.id}"><span class="rpi">${playing?'❚❚':'▶'}</span><span><b>${ch.name}</b><small>${cur?(playing?(radio.np?esc(radio.np):'Playing'):'Paused'):'Tap to play'}</small></span></button>`}).join('')+(radio.ch?'<button class="btn" data-ch="stop" style="width:100%;margin-top:10px">Stop</button>':'')}
 function openRadio(){modal(`<div class="mhead"><b>Radio Paradise</b><button data-x>Done</button></div><p class="sub">Listener-supported, commercial-free radio. Keeps playing while you use Pin High, glance mode included. <a href="https://radioparadise.com" target="_blank" rel="noopener" style="color:var(--flag)">radioparadise.com</a></p><div id="rpBox">${radioBody()}</div>`,m=>{
   m.addEventListener('click',e=>{const b=e.target.closest('[data-ch]');if(!b)return;if(b.dataset.ch==='stop'){radioStop();return}const ch=RP[+b.dataset.ch];if(radio.ch&&radio.ch.id===ch.id){if(radio.a.paused)radio.a.play().catch(()=>{});else radio.a.pause();radioUI()}else radioPlay(ch)})})}
@@ -1100,6 +1114,7 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 /* ---------- what's new ---------- */
 const CHANGES=[
+ {v:'30',d:'Dec 6, 2026',t:'Glance, cleaned up',i:['Pause and play your Radio Paradise music right from glance','The wind flag now waves like a real flag: it flies downwind and ripples harder the windier it gets','Glance is yardage-only by default. Want to score from glance? Turn on Score dial on glance in Setup','The dial now shows which hole it scores, and says not scored until you roll it']},
  {v:'29',d:'Dec 5, 2026',t:'Pin High Charlotte',i:['A new Charlotte view in Stats: how many golfers are on Pin High, who\'s out on a course right now, this week\'s rounds and birdies, and where Charlotte is playing','Get your golfer number, and watch the count climb toward the next milestone','Just totals. No names, nothing public about you','Tap Pin High Charlotte on the course list to peek any time']},
  {v:'28',d:'Dec 5, 2026',t:'What\'s new, and a cleaner icon',i:['This What\'s new page, so you can see every update. It\'s under Setup, and the app tells you when something new lands','The flag and cup are now centered in the app icon. Delete the home-screen icon and add it again to get the new one (set a PIN first so you keep your rounds)']},
  {v:'27',d:'Dec 5, 2026',t:'Your profile on any phone',i:['Every golfer gets a player code, shown under Setup','Set a PIN and you can sign in on a new phone, or after deleting the app, and get your profile, bag, stats and past rounds back','Your rounds, shots and settings back up automatically']},
@@ -1137,7 +1152,7 @@ const ART={
   map:`<svg viewBox="0 0 300 150" style="width:100%;height:100%"><rect width="300" height="150" fill="#0e2a18"/><path d="M40 120Q150 100 236 44" stroke="#2f7a45" stroke-width="44" fill="none" stroke-linecap="round" opacity=".7"/><path d="M40 120Q150 100 236 44" stroke="#fff" stroke-width="2" fill="none" stroke-dasharray="4 7" opacity=".7"/><ellipse cx="240" cy="40" rx="26" ry="18" fill="#4bbf6b" stroke="#fff" stroke-width="2"/><circle cx="40" cy="120" r="7" fill="#2a6" stroke="#fff" stroke-width="2"/><ellipse cx="170" cy="92" rx="14" ry="8" fill="#e8d8a8"/><text x="150" y="140" fill="#9fd7ad" font-family="Inter" font-size="12" text-anchor="middle">auto-mapped from your tees</text></svg>`};
 function openIntro(first){const sl=[
   {t:'Yardages you can trust',p:'Live GPS to the front, middle and back of the green, plus what the shot really plays like with elevation, wind and temperature. Free, no ads.',a:ART.yard},
-  {t:'Glance mode',p:'Tap the big yardage on the Play screen. You get a dark screen you can leave on all round. Roll the dial in the corner with your thumb to enter your score.',a:ART.glance},
+  {t:'Glance mode',p:'Tap the big yardage on the Play screen. You get a dark screen you can leave on all round, with live wind and a pause button for your music.',a:ART.glance},
   {t:'Play with your group',p:'On the Scorecard tab, tap Invite and text the link. Friends tap it to join, or type your 5-letter round code under "Join with a code". Everyone sees one live card, skins included.',a:ART.code},
   {t:'Holes map themselves',p:'Each course builds itself from the course map and the scorecard for your tees. If a green ever looks off, tap the pencil to fix it. Fixes are shared with every golfer.',a:ART.map},
   {t:'Built in Charlotte, for you',p:'Want a feature or found a bug? Setup → Help & feedback goes straight to me, and I read and build from every one. Pin High is free with no ads; if it helps your game, you can buy me a beer.',a:ART.made}];
@@ -1175,7 +1190,7 @@ function renderSet(){const p=$('#pSet');const tg=(k,lab,sub)=>`<div class="row">
    <h3>Plays-like</h3><div class="box">${tg('useElev','Elevation','USGS 1 m lidar where available, ~3 ft = 1 yd')}${tg('useWind','Wind','Live 10 m wind; into +1%/mph, down −0.5%/mph')}${tg('useTemp','Temperature','Colder air flies shorter')}
    <div class="row"><div class="grow">Your baseline temp<small>Temp your carry numbers were measured in</small></div><input type="number" inputmode="numeric" id="baseT" value="${S.baseTemp}" style="width:80px;text-align:right"></div>
    <div class="row"><div class="grow">Elevation strength<small>100% is the standard rule</small></div><input type="number" inputmode="numeric" id="elevP" value="${S.elevPct}" style="width:80px;text-align:right"></div></div>
-   <h3>Display</h3><div class="box"><div class="row"><span class="grow">Units</span><div class="seg"><button data-u="yd" class="${S.units==='yd'?'on':''}">Yards</button><button data-u="m" class="${S.units==='m'?'on':''}">Meters</button></div></div>${tg('arcs','Distance arcs','100/150/200/250 rings from you')}${tg('wake','Keep screen on','Stops the phone sleeping mid-round')}</div>
+   <h3>Display</h3><div class="box"><div class="row"><span class="grow">Units</span><div class="seg"><button data-u="yd" class="${S.units==='yd'?'on':''}">Yards</button><button data-u="m" class="${S.units==='m'?'on':''}">Meters</button></div></div>${tg('arcs','Distance arcs','100/150/200/250 rings from you')}${tg('wake','Keep screen on','Stops the phone sleeping mid-round')}${tg('gDial','Score dial on glance','Roll a dial in the corner of glance to enter your score. Off keeps glance yardage-only')}</div>
    ${SUPPORT.venmo?`<h3>Support Pin High</h3><div class="box"><div class="row"><div class="grow">Pin High is free with no ads<small>If it helps your game, a tip keeps it running</small></div><a class="chip" href="https://venmo.com/u/${encodeURIComponent(SUPPORT.venmo)}" target="_blank" rel="noopener">${esc(SUPPORT.label)}</a></div></div>`:''}
    <h3>Help &amp; feedback</h3><div class="box"><div class="row"><div class="grow">What's new<small>Version ${VER} · ${esc(CHANGES[0].t)}</small></div><button class="chip" id="hNew">See all</button></div><div class="row"><span class="grow">How Pin High works</span><button class="chip" id="hIntro">Show</button></div><div class="row"><div class="grow">Report a bug<small>Something wrong or broken</small></div><button class="chip" id="hBug">Report</button></div><div class="row"><div class="grow">Suggest a feature<small>What would make it better</small></div><button class="chip" id="hIdea">Suggest</button></div>${PROF&&PROF.id===ADMIN_ID?'<div class="row"><span class="grow"><b>Course editor</b><small>Check and lock in every tee and green on this course</small></span><button class="chip" id="hEditor">Open</button></div><div class="row"><span class="grow"><b>Admin dashboard</b><small>Golfers, courses, rounds, usage, feedback</small></span><a class="chip" href="/admin.html">Open</a></div><div class="row"><span class="grow"><b>Feedback inbox</b></span><button class="chip" id="hInbox">Open</button></div>':''}</div>
    <h3>Hole mapping</h3><div class="box"><div class="row"><div class="grow">Mapping code<small>Hole edits already sync to everyone automatically. This copies them as a code too.</small></div><button class="chip" id="expM">Copy</button></div><div class="row"><input id="impM" placeholder="Paste a mapping code"><button class="chip" id="impB">Import</button></div>${Object.keys(OV).length?'<div class="row"><span class="grow">Reset to the shared map</span><button class="chip" id="clrM">Clear</button></div>':''}</div>
@@ -1283,7 +1298,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='29';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='30';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
