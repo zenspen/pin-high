@@ -271,7 +271,7 @@ async function community(env, url) {
     const D = 864e5, W = now - 7 * D, LIVE = now - 30 * 60000, TZ = 5 * 36e5, q = (sql, ...a) => env.DB.prepare(sql).bind(...a);
     const [prof, act, live, rnd, shots, cw, ca, daily, sc] = await Promise.all([
       q('SELECT count(*) AS n FROM profiles').first(),
-      q(`SELECT count(*) AS w FROM (SELECT coalesce(profile, dev) AS u FROM events WHERE at > ? UNION SELECT player FROM scores WHERE updated > ? AND player NOT LIKE 'g-%')`, W, W).first(),
+      q(`SELECT count(*) AS w FROM (SELECT profile AS u FROM events WHERE at > ? AND profile IS NOT NULL UNION SELECT player FROM scores WHERE updated > ? AND player NOT LIKE 'g-%')`, W, W).first(),
       q(`SELECT count(*) AS n FROM (SELECT coalesce(profile, dev) AS u FROM events WHERE at > ? AND kind IN ('shot','glance','pin','round_start') UNION SELECT player FROM scores WHERE updated > ? AND player NOT LIKE 'g-%')`, LIVE, LIVE).first(),
       q(`SELECT count(*) AS n, sum(at > ?) AS w, sum(json_extract(data,'$.holes')) AS holes, sum(CASE WHEN at > ? THEN json_extract(data,'$.holes') END) AS holesW FROM events WHERE kind = 'round_end'`, W, W).first(),
       q(`SELECT count(*) AS n, max(CASE WHEN at > ? AND json_extract(data,'$.club') = 'Dr' AND json_extract(data,'$.y') BETWEEN 150 AND 400 THEN json_extract(data,'$.y') END) AS longW,
