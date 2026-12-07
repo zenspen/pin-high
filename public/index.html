@@ -731,7 +731,7 @@ const EXP=d=>d<10?2.1:2.45+.0055*d;
 const totOf=c=>c[1]+ROLL(c[0]);
 function pathAhead(h,P,G){const ln=(h.line||[]).filter(p=>dist(p,G)<dist(P,G)-8&&dist(p,P)>8);return [P,...ln,G]}
 function alongPath(pts,m){let left=m;for(let i=1;i<pts.length;i++){const d=dist(pts[i-1],pts[i]);if(left<=d){const b=bearing(pts[i-1],pts[i]);return dest(pts[i-1],b,left)}left-=d}return pts[pts.length-1]}
-function holePlans(h,P,G){if(!P||!G||!S.clubs||!S.clubs.length)return [];
+function holePlans(h,P,G){if(!P||!G||!S.clubs||!S.clubs.length||h.par<=3)return [];
   const R=dist(P,G)*YD,base=playsLike(dist(P,G),P,G,null,null),k=base.plays/Math.max(1,base.raw);const windy=wx&&wx.ws>12;
   const bag=S.clubs.filter(c=>c[1]>30).slice().sort((a,b)=>totOf(b)-totOf(a));if(!bag.length)return [];
   const wedges=bag.filter(c=>c[1]<=135);const fav=S.favLeave||(bag.find(c=>c[0]==='PW')||wedges[0]||bag[bag.length-1])[1];
@@ -787,11 +787,11 @@ function drawCard(){const el=$('#cardIn');if(!C){el.innerHTML='<div class="empty
     let tgtTxt='';const eP=playerElev!=null&&playerElevAt&&dist(playerElevAt,P)<25?playerElev:null;
     const pl=playsLike(dC,P,G,eP,eAt(h.gc));const pY=pl.plays*(S.units==='yd'?1:1/YD);const cl=clubFor(pl.plays);
     if(target){const d1=dist(P,target),d2=dist(target,G);const pt=playsLike(d1,P,target,eP,eAt(target));const ct=clubFor(pt.plays);
-      tgtTxt=`<div class="plays" style="margin-top:6px"><span class="pl">To target <b>${fmt(d1)}</b></span><span class="pl">plays <b>${Math.round(pt.plays*(S.units==='yd'?1:1/YD))}</b></span>${ct?`<span class="club">${esc(ct[0])}</span>`:''}<button class="planb" data-a="plan">Plan</button></div><div class="adj">${(()=>{const rest=planRest(h);if(rest)return rest.map(x=>`<span>then <b>${esc(x)}</b></span>`).join('');const p2=playsLike(d2,target,G,eAt(target),eAt(h.gc)),c2=d2*YD>12?clubFor(p2.plays):null;return `<span>then ${fmt(d2)} to the ${pinOf(h)?'pin':'middle'}${c2?` · <b>${esc(c2[0])}</b>`:''}</span>`})()}<span>tap the target to clear</span></div>`}
+      tgtTxt=`<div class="plays" style="margin-top:6px"><span class="pl">To target <b>${fmt(d1)}</b></span><span class="pl">plays <b>${Math.round(pt.plays*(S.units==='yd'?1:1/YD))}</b></span>${ct?`<span class="club">${esc(ct[0])}</span>`:''}${h.par>3?'<button class="planb" data-a="plan">Plan</button>':''}</div><div class="adj">${(()=>{const rest=planRest(h);if(rest)return rest.map(x=>`<span>then <b>${esc(x)}</b></span>`).join('');const p2=playsLike(d2,target,G,eAt(target),eAt(h.gc)),c2=d2*YD>12?clubFor(p2.plays):null;return `<span>then ${fmt(d2)} to the ${pinOf(h)?'pin':'middle'}${c2?` · <b>${esc(c2[0])}</b>`:''}</span>`})()}<span>tap the target to clear</span></div>`}
     const hz=hzList(h,P,G).slice(0,5).map(z=>`<span class="${z.k}">${z.k==='sand'?'Bunker':'Water'} ${z.side} ${fmt(z.reach)}–${fmt(z.carry)}</span>`).join('');
     const src=eSrc(h.gc);
     html=`<div class="fcb"><div><small>Front</small><span class="num side ${est?'est':''}">${est?'≈':''}${fmt(fb[0])}</span></div><div data-a="glance"><small>${pinOf(h)?'Pin':'Middle'} · tap for glance</small><span class="num mid">${fmt(dC)}</span></div><div><small>Back</small><span class="num side ${est?'est':''}">${est?'≈':''}${fmt(fb[1])}</span></div></div>
-      ${target?tgtTxt:`<div class="plays"><span class="pl">Plays like<b>${Math.round(pY)}</b></span>${cl&&dC>20?`<span class="club">${esc(cl[0])}</span>`:''}${dC*YD>150&&!DEMO?'<button class="planb" data-a="plan">Plan</button>':''}</div><div class="adj">${adjChips(pl)}${src==='M'?'<span>elev ≈ 30 m model</span>':''}${OV[h.n]&&OV[h.n].auto?'<span>auto-mapped · pencil to fix</span>':''}${(eP==null&&S.useElev)?'<span>elevation loading</span>':''}</div>`}
+      ${target?tgtTxt:`<div class="plays"><span class="pl">Plays like<b>${Math.round(pY)}</b></span>${cl&&dC>20?`<span class="club">${esc(cl[0])}</span>`:''}${dC*YD>150&&h.par>3&&!DEMO?'<button class="planb" data-a="plan">Plan</button>':''}</div><div class="adj">${adjChips(pl)}${src==='M'?'<span>elev ≈ 30 m model</span>':''}${OV[h.n]&&OV[h.n].auto?'<span>auto-mapped · pencil to fix</span>':''}${(eP==null&&S.useElev)?'<span>elevation loading</span>':''}</div>`}
       ${hz&&!target?`<div class="hz">${hz}</div>`:''}
       ${gameStrip(h)}<div class="acts"><button class="btn" data-a="shot">${startOf(h)?'Mark ball · '+fmt(dist(startOf(h),P))+'':'Track shot'}</button>${stepper(h)}</div>`}
   if(glanceOn)drawGlance();
@@ -1608,7 +1608,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='45';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='46';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&!DEMO&&!anyScores(round)&&idleFor()>EMPTY_IDLE){LS.del('last');newRound(true);hi=0;round.hole=0;saveRound();choosePlay()}
   else if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
