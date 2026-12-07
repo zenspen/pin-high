@@ -481,7 +481,7 @@ async function ogaSiblings(meta){const ck=LS.get('subs.'+meta.key,null);if(ck&&D
 function subMeta(meta,sibs,k){const s=sibs[k],slug=s.label.toLowerCase().replace(/[^a-z0-9]/g,'').slice(0,10)||String(k);
   return {key:(meta.base||meta.key)+'-'+slug,base:meta.base||meta.key,club:meta.club||meta.name,name:(meta.club||meta.name)+' · '+s.label,center:s.center,bb:meta.bb||null,ogaId:s.id,split:{centers:sibs.map(x=>x.center),i:k},city:meta.city||''}}
 async function ogaJ(path){const r=await fetchT(OGA+path,{headers:{accept:'application/json'}},12000);if(!r.ok)throw new Error('oga '+r.status);return r.json()}
-function ogaCard(d){const hs=(d.holes_data||[]).slice().sort((a,b)=>a.number-b.number);if(hs.length<9)return null;const par=hs.map(h=>+h.par||4),hcp=hs.map(h=>+h.handicap_index||null);
+function ogaCard(d){const nh=+d.holes||18;const seen=new Set();const hs=(d.holes_data||[]).filter(h=>h&&h.number>=1&&h.number<=nh&&h.par&&h.yardages&&Object.values(h.yardages).some(v=>+v>0)&&!seen.has(h.number)&&seen.add(h.number)).sort((a,b)=>a.number-b.number);if(hs.length<9||(hs.length!==nh&&hs.length!==9&&hs.length!==18))return null;const par=hs.map(h=>+h.par||4),hcp=hs.map(h=>+h.handicap_index||null);
   const byK=new Map();(d.tees||[]).forEach(t=>{const k=String(t.tee_key||'').split('-')[0];if(!k)return;const cur=byK.get(k);if(!cur||(cur.gender!=='Male'&&t.gender==='Male'))byK.set(k,t)});
   const ts=[];byK.forEach((t,k)=>{const y=hs.map(h=>h.yardages&&+h.yardages[k]);if(y.some(v=>!v))return;ts.push({name:String(t.tee_name||t.tee_color||k).trim(),y,cr:t.course_rating&&t.slope?[+t.course_rating,+t.slope]:null})});
   ts.sort((a,b)=>b.y.reduce((s,v)=>s+v,0)-a.y.reduce((s,v)=>s+v,0));const out={src:'OpenGolfAPI',id:d.id,name:d.name||d.course_name,par,hcp:hcp.every(Boolean)?hcp:null,tees:{},cr:{}};
@@ -534,11 +534,20 @@ function autoMap(){if(!C||!C.greens.length)return 0;
   const trans=(a,b)=>{if(a.skip||b.skip)return 0;let v=a.g>=0&&a.g===b.g?500:0;
     if(b.t){const w=dist(a.gc,b.t);return v+(w<70?0:(w-70)/6)}
     if(b.y){const d=dist(a.gc,b.gc);return v+Math.max(0,Math.abs(d-b.y)-110)/3}return v};
-  let prev=cand[0].map(c=>({c,cost:c.e,bk:-1}));const tab=[prev];
-  for(let i=1;i<n;i++){const cur=cand[i].map(c=>{let best=1e18,bk=0;for(let j=0;j<prev.length;j++){const v=prev[j].cost+trans(prev[j].c,c);if(v<best){best=v;bk=j}}return {c,cost:best+c.e,bk}});tab.push(cur);prev=cur}
-  let k=0;prev.forEach((p,j)=>{if(p.cost<prev[k].cost)k=j});const pick=Array(n);for(let i=n-1;i>=0;i--){pick[i]=tab[i][k].c;k=tab[i][k].bk}
+  const runDP=cd=>{let prev=cd[0].map(c=>({c,cost:c.e,bk:-1}));const tab=[prev];
+    for(let i=1;i<n;i++){const cur=cd[i].map(c=>{let best=1e18,bk=0;for(let j=0;j<prev.length;j++){const v=prev[j].cost+trans(prev[j].c,c);if(v<best){best=v;bk=j}}return {c,cost:best+c.e,bk}});tab.push(cur);prev=cur}
+    let k=0;prev.forEach((p,j)=>{if(p.cost<prev[k].cost)k=j});const pk=Array(n);for(let i=n-1;i>=0;i--){pk[i]=tab[i][k].c;k=tab[i][k].bk}return pk};
+  /* a green (or a tee box) belongs to one hole: when two holes grab the same one, the better fit keeps it and the other hole looks again */
+  const tk=t=>t?t[0].toFixed(6)+','+t[1].toFixed(6):'';let pick=runDP(cand);
+  for(let it=0;it<8;it++){let changed=false;const own={},ownT={};
+    pick.forEach((p,i)=>{if(p.skip)return;if(p.g>=0){const o=own[p.g];if(o==null||(!pick[o].fx&&(p.fx||p.e<pick[o].e)))own[p.g]=i}if(p.t&&!p.fx){const kt=tk(p.t),o=ownT[kt];if(o==null||p.e<pick[o].e)ownT[kt]=i}});
+    pick.forEach((p,i)=>{if(p.skip||p.fx)return;const lose=(p.g>=0&&own[p.g]!==i)||(p.t&&ownT[tk(p.t)]!==i);if(lose){const g=p.g,kt=tk(p.t);cand[i]=cand[i].filter(c=>c.skip||!((own[g]!==i&&c.g===g)||(ownT[kt]!==undefined&&ownT[kt]!==i&&c.t&&tk(c.t)===kt)));changed=true}});
+    if(!changed)break;pick=runDP(cand)}
   const fixedG=new Set(pick.filter(p=>p.fx&&p.g>=0).map(p=>p.g)),best={};
-  pick.forEach((p,i)=>{if(p.fx||p.skip||fixedG.has(p.g))return;if(best[p.g]==null||pick[best[p.g]].e>p.e)best[p.g]=i});
+  /* with several tee sets the yardage alone fits too many tee/green pairs; only trust a hole that also links up with a neighbour (green close to the next tee, or the previous green close to its tee) */
+  const chained=i=>{const p=pick[i],a=i>0?pick[i-1]:null,b=i<n-1?pick[i+1]:null;return (a&&!a.skip&&a.gc&&p.t&&dist(a.gc,p.t)<160)||(b&&!b.skip&&b.t&&p.gc&&dist(p.gc,b.t)<160)};
+  const sparse=(C.teeBoxes||[]).length<n*2;const noGuess=sparse&&!!C.split;
+  pick.forEach((p,i)=>{if(p.fx||p.skip||fixedG.has(p.g))return;if(noGuess||(sparse&&!chained(i)&&p.e>4))return;if(best[p.g]==null||pick[best[p.g]].e>p.e)best[p.g]=i});
   C.holes.forEach(b=>{const o=OV[b.n];if(o&&o.auto){if(o.mt)OV[b.n]={tee:o.tee};else delete OV[b.n]}});
   let cnt=0;Object.keys(best).forEach(g=>{const i=best[g],p=pick[i];OV[C.holes[i].n]={tee:p.t,gc:p.gc,gp:C.greens[p.g],auto:1,mt:p.mt?1:0};cnt++});
   LS.set('over.'+C.key,OV);hzCache={};return cnt}
@@ -1339,6 +1348,7 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 /* ---------- what's new ---------- */
 const CHANGES=[
+ {v:'45',d:'Dec 6, 2026',t:'Smarter hole mapping',i:['Each green and tee box can only belong to one hole, so the auto-mapper no longer reuses the same green for several holes','Fixed scorecards that loaded extra blank holes (Carmel North), so tee yardages show up again','On clubs with thin map data, Pin High asks for one tap on each tee instead of guessing wrong']},
  {v:'44',d:'Dec 6, 2026',t:'Clubs with more than one course',i:['Clubs like Carmel Country Club with a North and South course now ask which one you\'re playing, and load the right scorecard, tees and holes for it','Each course keeps its own shared map, so fixes on North never mess up South']},
  {v:'43',d:'Dec 6, 2026',t:'Favorites and course previews',i:['Tap any course to preview it first: yardage and rating/slope for every tee, Pin High golfer star ratings, how often it\'s been played, and your own rounds there. Then tap Play','Star your favorite courses and they sit at the top of the course list','Rate a course after your round, 1 to 5 stars']},
  {v:'42',d:'Dec 6, 2026',t:'Fresh starts',i:['Open a course and never score? After 30 minutes away, Pin High clears it and opens to the course list','Rounds with scores are kept and saved to Past rounds, same as before']},
@@ -1598,7 +1608,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='44';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='45';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&!DEMO&&!anyScores(round)&&idleFor()>EMPTY_IDLE){LS.del('last');newRound(true);hi=0;round.hole=0;saveRound();choosePlay()}
   else if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
@@ -1607,6 +1617,10 @@ window.addEventListener('resize',()=>{map&&map.invalidateSize();render()});
 function boot(){if(typeof L==='undefined'){document.body.insertAdjacentHTML('beforeend','<div id="picker" style="display:grid;place-items:center"><p>Map library didn\'t load. Check your signal and reload.</p></div>');return}
   initMap();$('#rbArcs').classList.toggle('on',S.arcs);renderPicker();startGPS();
   {const r0=LS.get('round',null);if(LS.get('lastSeen',0)&&idleFor()>EMPTY_IDLE&&!anyScores(r0)){LS.del('round');LS.del('last')}}
+  /* one-time cleanup (v45): drop guessed holes and broken scorecards saved for multi-course clubs */
+  if((LS.get('fix45',0)|0)<1){try{Object.keys(localStorage).forEach(k=>{if(!k.startsWith('ph.'))return;const kk=k.slice(3);
+      if(kk.startsWith('over.osm-w659436484')){const o=LS.get(kk,{});Object.keys(o).forEach(h=>{if(o[h]&&o[h].auto)delete o[h]});LS.set(kk,o)}
+      if(kk.startsWith('course.')){const c=LS.get(kk,null);if(c&&(c.split||c.key&&c.key.startsWith('osm-w659436484')||(c.sc&&c.holes&&c.holes.length>18)))localStorage.removeItem(k)}})}catch(e){}LS.set('fix45',1)}
   const last=LS.get('last',null),c=last&&LS.get('course.'+last,null);
   if(c){setCourse(c);const pr=PRESETS.find(p=>p.key===c.key);refreshCourse({key:c.key,name:c.name,center:c.center,bb:c.bb,preset:pr,base:c.base,split:c.split,ogaId:c.ogaId},true)}else $('#picker').hidden=false;
   const rf=new URLSearchParams(location.search).get('ref');if(rf&&!LS.get('ref',null)){LS.set('ref',rf.slice(0,8));try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}}
