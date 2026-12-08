@@ -330,10 +330,11 @@ textarea{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rgba(2
   <div class="wm">Pin<span>High</span></div>
   <p id="pkAsk" style="font:700 22px/1.2 Inter,sans-serif;color:#fff;margin:0 0 6px">Where are you playing?</p>
   <p>Live GPS yardages to the front, middle and back, plus what each shot really plays with elevation, wind and temperature. No ads.</p>
-  <div id="presetList"></div>
-  <h3 style="margin:22px 0 8px;font-size:13px;color:var(--mute)">Anywhere else</h3><button class="course" id="nearBtn"><b>Courses near me</b><small>Any course on the map, anywhere</small></button>
+  <div id="pkTop"></div>
   <form class="sform" id="searchF"><input id="searchQ" placeholder="Search any course, anywhere" autocomplete="off" autocorrect="off" spellcheck="false" enterkeyhint="search"><button>Go</button></form>
   <div id="results"></div>
+  <div id="presetList"></div>
+  <h3 style="margin:22px 0 8px;font-size:13px;color:var(--mute)">Anywhere else</h3><button class="course" id="nearBtn"><b>Courses near me</b><small>Any course on the map, anywhere</small></button>
   <p class="fine">Course maps © OpenStreetMap contributors (ODbL). Scorecards via OpenGolfAPI (ODbL). Imagery © Esri, Maxar, Earthstar Geographics. Elevation: USGS 3DEP, Open-Meteo. Weather: Open-Meteo.</p>
 </div>
 <div id="modal" class="modal" hidden></div>
@@ -1490,7 +1491,7 @@ document.addEventListener('click',e=>{const a=e.target.closest('a[href*="venmo.c
 
 /* ---------- picker ---------- */
 let pickerSorted=false;
-function choosePlay(){showTab('play');$('#picker').hidden=false;renderPicker()}
+function choosePlay(){showTab('play');$('#picker').hidden=false;renderPicker();setTimeout(()=>{const a=document.activeElement;if(a&&a.tagName==='INPUT')a.blur()},50)}
 /* ---------- community: Charlotte-wide numbers, no names ---------- */
 let COMM=null,commBusy=null;
 function getComm(force){if(COMM&&!force&&Date.now()-COMM.got<60000)return Promise.resolve(COMM);if(commBusy)return commBusy;
@@ -1522,13 +1523,15 @@ function townLine(){const el=$('#pkTownS'),dt=$('#pkTown .live-dot');if(!el||!CO
 function renderPicker(){const P=me.pos;const list=PRESETS.map(p=>({p,d:P?dist(P,p.center):null})).sort((a,b)=>a.d!=null&&b.d!=null?a.d-b.d:(a.p.key==='hlj'?-1:b.p.key==='hlj'?1:a.p.name.localeCompare(b.p.name)));
   const newbie=!LS.get('history',[]).length&&!(round&&roundHas(round)&&!round.demo);
   const live=C&&!DEMO&&round&&roundHas(round)&&!round.demo&&round.course===C.key,thru=live?round.scores[0].filter(v=>v!=null).length:0;
-  $('#presetList').innerHTML=(live?`<button class="course" id="pkBack" style="border-color:var(--flag)"><b>Continue your round</b><small>${esc(C.name)} · ${thru} hole${thru===1?'':'s'} scored · on hole ${H().n}</small></button>`:'')+(newbie?`<button class="course" id="pkDemo" style="border-color:var(--flag)"><b>Not at the course yet? Try a demo hole</b><small>Walk a real hole with live yardages, wind and glance mode. Takes a minute.</small></button>`:'')+`<form class="sform" id="codeF"><input id="codeQ" placeholder="Got a round code from a friend?" autocapitalize="characters" autocomplete="off"><button>Join</button></form>
+  $('#pkTop').innerHTML=live?`<button class="course" id="pkBack" style="border-color:var(--flag)"><b>Continue your round</b><small>${esc(C.name)} · ${thru} hole${thru===1?'':'s'} scored · on hole ${H().n}</small></button>`:'';
+  $('#presetList').innerHTML=`<form class="sform" id="codeF"><input id="codeQ" placeholder="Got a round code from a friend?" autocapitalize="characters" autocomplete="off"><button>Join</button></form>`+(newbie?`<button class="course" id="pkDemo" style="border-color:var(--flag)"><b>Not at the course yet? Try a demo hole</b><small>Walk a real hole with live yardages, wind and glance mode. Takes a minute.</small></button>`:'')+`
    <button class="course town-btn" id="pkTown"><b><span class="live-dot off"></span>Pin High Charlotte</b><small id="pkTownS">See who's playing around town</small></button>
    ${favs().length?`<h3 style="margin:18px 0 8px;font-size:13px;color:var(--mute)">★ Your favorites</h3>`+favs().map(f=>{const dd=P&&f.center?dist(P,f.center):null;return `<button class="course" data-fav="${esc(f.key)}"><span class="dist">${dd!=null?(dd/1609.34).toFixed(dd<16000?1:0)+' mi':''}</span><b>${esc(f.name)}</b><small>${esc(f.city||'')}</small></button>`}).join(''):''}
    <h3 style="margin:18px 0 8px;font-size:13px;color:var(--mute)">Charlotte courses${P?' · nearest first':''}</h3>`+
    list.map(({p,d},k)=>`<button class="course ${k===0?'hero':''}" data-pre="${p.key}"><span class="dist">${d!=null?(d/1609.34).toFixed(d<16000?1:0)+' mi':''}</span><b>${esc(p.name)}</b><small>${esc(p.city)}</small></button>`).join('')+recentHtml()+(newbie?'':'<p class="sub" style="text-align:center;margin:16px 0 4px">Away from the course? Pick any course to scout it in Preview, or <a href="#" id="pkDemoL" style="color:var(--flag)">try the demo hole</a>.</p>');
   $$('#presetList [data-pre]').forEach(b=>b.onclick=()=>openCoursePreview(metaFor(b.dataset.pre)));$$('#presetList [data-fav]').forEach(b=>b.onclick=()=>openCoursePreview(metaFor(b.dataset.fav)));
   $$('#presetList [data-rec]').forEach(b=>b.onclick=()=>openCoursePreview(metaFor(b.dataset.rec)));
+  {const a=document.activeElement;if(a&&a.tagName==='INPUT'&&$('#picker').contains(a)&&a.id!=='searchQ')a.blur()}
   $('#codeF').onsubmit=e=>{e.preventDefault();const v=$('#codeQ').value.trim();if(v)joinRound(v)};$('#pkTown').onclick=openTown;townLine();getComm().then(townLine);
   if(P&&list[0]&&list[0].d<3000){const n=list[0].p;prefetchCourse({key:n.key,name:n.name,center:n.center,preset:n})}
   const bk=$('#pkBack');if(bk)bk.onclick=()=>{$('#picker').hidden=true;pickerAway=false;frame(true)};const dm=$('#pkDemo');if(dm)dm.onclick=()=>startDemo();const dl=$('#pkDemoL');if(dl)dl.onclick=e=>{e.preventDefault();startDemo()}}
@@ -1608,7 +1611,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='46';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='47';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&!DEMO&&!anyScores(round)&&idleFor()>EMPTY_IDLE){LS.del('last');newRound(true);hi=0;round.hole=0;saveRound();choosePlay()}
   else if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
