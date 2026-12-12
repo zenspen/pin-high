@@ -154,6 +154,10 @@ table.sc{border-collapse:collapse;width:100%;font-size:15px}
 .gbat .bi{display:inline-block;width:20px;height:11px;border:2px solid currentColor;border-radius:3px;font-size:0;position:relative}.gbat .bi::after{content:"";position:absolute;right:-5px;top:2px;width:2px;height:4px;background:currentColor;border-radius:1px}
 .gbat.meh{color:#ffd21f;border-color:#5a4a10}.gbat.bad{color:#ff6b5b;border-color:#5a1f1a;background:rgba(255,80,60,.08)}
 #gBatPick{margin-top:10px;max-width:340px}#gBatPick .bpt{font:600 16px Inter,sans-serif;color:#ddd;margin-bottom:8px}.bpg{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.bpg button{padding:10px 0;border-radius:10px;border:1.5px solid #333;background:#111;color:#eee;font:700 16px Inter,sans-serif}.bph{font:500 12px Inter,sans-serif;color:#777;margin-top:8px}
+.grab{width:42px;height:5px;border-radius:3px;background:rgba(255,255,255,.28);margin:-4px auto 8px;position:relative}.grab::after{content:"";position:absolute;inset:-12px -40px}
+.mini{display:grid;grid-template-columns:1fr 1.25fr 1fr 1.35fr;align-items:end;gap:6px;text-align:center;padding:0 2px 2px}.mini small{display:block;font:600 11px Inter,sans-serif;color:var(--mute);text-transform:uppercase;letter-spacing:.04em}
+.mini b{font:700 30px/1 "Barlow Condensed",sans-serif;color:var(--ink)}.mini .mm b{font-size:40px}.mini .mp b{color:var(--flag)}.mini .club{margin-left:5px;vertical-align:4px;font-size:13px;padding:2px 6px}
+#map{-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}#map.aiming{cursor:crosshair}
 .mhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .mhead b{font:700 28px "Barlow Condensed"}
 .mhead button{font-weight:700;color:var(--flag);padding:8px}
@@ -672,6 +676,13 @@ function initMap(){
   if(hasRot){map.on('rotate',()=>{try{viewH=(rotSign||1)*map.getBearing()}catch(e){}updChips();updNeedle()})}else $('#rbNorth').hidden=true;
   gStatic=L.layerGroup().addTo(map);gDyn=L.layerGroup().addTo(map);
   map.on('click',onMapClick);
+  /* press and hold the map, then drag: the target follows a little above your finger and drops where you let go */
+  if(map.getContainer)try{const mc=map.getContainer();let lp=null;const aimAt=(x,y)=>{const r=mc.getBoundingClientRect(),ll=map.containerPointToLatLng(L.point(x-r.left,y-r.top-55));target=[ll.lat,ll.lng];render()};
+    const end=()=>{if(!lp)return;clearTimeout(lp.tm);if(lp.on){map.dragging.enable();aimBlock=Date.now();mc.classList.remove('aiming');if(target){if(round)round.tg=(round.tg||0)+1;coachEvent('target');elevOf(target).then(()=>render())}render()}lp=null};
+    mc.addEventListener('touchstart',e=>{if(e.touches.length!==1||editing||pinMode||ED||!C){if(lp){clearTimeout(lp.tm);if(!lp.on)lp=null}return}const t=e.touches[0];
+      lp={x:t.clientX,y:t.clientY,on:false,tm:setTimeout(()=>{if(!lp)return;lp.on=true;map.dragging.disable();mc.classList.add('aiming');hapt();aimAt(lp.x,lp.y)},280)}},{passive:true});
+    mc.addEventListener('touchmove',e=>{if(!lp)return;const t=e.touches[0];if(!lp.on){if(e.touches.length>1||Math.hypot(t.clientX-lp.x,t.clientY-lp.y)>10){clearTimeout(lp.tm);lp=null}return}e.preventDefault();aimAt(t.clientX,t.clientY)},{passive:false});
+    mc.addEventListener('touchend',end);mc.addEventListener('touchcancel',end)}catch(e){}
 }
 function setHeading(h){viewH=h;if(!hasRot){viewH=0;return}
   if(!rotSign&&Math.abs(Math.sin(h*D2R))>.3){map.setBearing(h);const c=map.getCenter(),q=dest([c.lat,c.lng],h,200);const a=map.latLngToContainerPoint(c),b=map.latLngToContainerPoint(q);rotSign=(b.y<a.y&&Math.abs(b.x-a.x)<Math.abs(b.y-a.y))?1:-1}
@@ -697,9 +708,10 @@ function drawHole(reframe){if(!C||!map)return;gStatic.clearLayers();target=null;
   if(h.tee)L.circleMarker(h.tee,{radius:5,color:'#fff',weight:2,fillColor:'#2a6',fillOpacity:1,interactive:false}).addTo(gStatic);
   if(editing||pinMode||ED)C.greens.forEach((g,k)=>{const hot=editing&&editing.cands&&editing.cands.includes(k);L.polygon(smooth(g),{color:hot?'#ffd21f':'#fff',weight:hot?3:1,opacity:hot?1:.45,fillOpacity:hot?.22:.04,interactive:false}).addTo(gStatic)});
   updHeader();if(preview&&(!virt||reframe&&!editing)){virt=h.tee||(h.gc?dest(h.gc,180,150):C.center);updPlayerElev()}if(reframe)frame(true);render()}
-function onMapClick(e){const p=[e.latlng.lat,e.latlng.lng];if(editing)return editClick(p);
+let aimBlock=0;
+function onMapClick(e){if(Date.now()-aimBlock<600)return;const p=[e.latlng.lat,e.latlng.lng];if(editing)return editClick(p);
   const h=H();if(pinMode){if(!h.gc)return;const ok=h.gp?inPoly(p,h.gp)||dist(p,h.gc)<12:dist(p,h.gc)<30;if(!ok){toast('Tap on the green to place the pin');return}round.pins[h.n]=p;saveRound();track('pin');pinMode=false;$('#rbPin').classList.remove('on');drawHole(false);toast('Pin set for hole '+h.n,'Reset',()=>{delete round.pins[h.n];saveRound();drawHole(false)});return}
-  target=p;if(round)round.tg=(round.tg||0)+1;coachEvent('target');elevOf(p).then(()=>render());render()}
+  target=p;if(round)round.tg=(round.tg||0)+1;coachEvent('target');if(!LS.get('aimTip',0)){LS.set('aimTip',1);setTimeout(()=>toast('Tip: press and hold the map, then drag to aim',null,null,4500),600)}elevOf(p).then(()=>render());render()}
 
 /* ---------- render (card + dynamic layer) ---------- */
 let rq=0,dragging=false;function render(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;try{if(!dragging&&!editing)drawDyn();drawCard()}catch(err){console.error(err)}})}
@@ -795,7 +807,9 @@ function drawCard(){const el=$('#cardIn');if(!C){el.innerHTML='<div class="empty
       tgtTxt=`<div class="plays" style="margin-top:6px"><span class="pl">To target <b>${fmt(d1)}</b></span><span class="pl">plays <b>${Math.round(pt.plays*(S.units==='yd'?1:1/YD))}</b></span>${ct?`<span class="club">${esc(ct[0])}</span>`:''}${h.par>3?'<button class="planb" data-a="plan">Plan</button>':''}</div><div class="adj">${(()=>{const rest=planRest(h);if(rest)return rest.map(x=>`<span>then <b>${esc(x)}</b></span>`).join('');const p2=playsLike(d2,target,G,eAt(target),eAt(h.gc)),c2=d2*YD>12?clubFor(p2.plays):null;return `<span>then ${fmt(d2)} to the ${pinOf(h)?'pin':'middle'}${c2?` · <b>${esc(c2[0])}</b>`:''}</span>`})()}<span>tap the target to clear</span></div>`}
     const hz=hzList(h,P,G).slice(0,5).map(z=>`<span class="${z.k}">${z.k==='sand'?'Bunker':'Water'} ${z.side} ${fmt(z.reach)}–${fmt(z.carry)}</span>`).join('');
     const src=eSrc(h.gc);
-    html=`<div class="fcb"><div><small>Front</small><span class="num side ${est?'est':''}">${est?'≈':''}${fmt(fb[0])}</span></div><div data-a="glance"><small>${pinOf(h)?'Pin':'Middle'} · tap for glance</small><span class="num mid">${fmt(dC)}</span></div><div><small>Back</small><span class="num side ${est?'est':''}">${est?'≈':''}${fmt(fb[1])}</span></div></div>
+    if(S.cardMin){const tp=target?playsLike(dist(P,target),P,target,eP,eAt(target)):null,cc=target?clubFor(tp.plays):cl;
+      html=`<div class="grab" data-a="cardmax" aria-label="Show more"></div><div class="mini" data-a="glance"><div><small>Front</small><b>${est?'≈':''}${fmt(fb[0])}</b></div><div class="mm"><small>${pinOf(h)?'Pin':'Middle'}</small><b>${fmt(dC)}</b></div><div><small>Back</small><b>${est?'≈':''}${fmt(fb[1])}</b></div><div class="mp"><small>${target?'Target':'Plays'}</small><b>${target?fmt(dist(P,target)):Math.round(pY)}</b>${cc&&dC>20?`<span class="club">${esc(cc[0])}</span>`:''}</div></div>`}
+    else html=`<div class="grab" data-a="cardmin" aria-label="Show less"></div><div class="fcb"><div><small>Front</small><span class="num side ${est?'est':''}">${est?'≈':''}${fmt(fb[0])}</span></div><div data-a="glance"><small>${pinOf(h)?'Pin':'Middle'} · tap for glance</small><span class="num mid">${fmt(dC)}</span></div><div><small>Back</small><span class="num side ${est?'est':''}">${est?'≈':''}${fmt(fb[1])}</span></div></div>
       ${target?tgtTxt:`<div class="plays"><span class="pl">Plays like<b>${Math.round(pY)}</b></span>${cl&&dC>20?`<span class="club">${esc(cl[0])}</span>`:''}${dC*YD>150&&h.par>3&&!DEMO?'<button class="planb" data-a="plan">Plan</button>':''}</div><div class="adj">${adjChips(pl)}${src==='M'?'<span>elev ≈ 30 m model</span>':''}${OV[h.n]&&OV[h.n].auto?'<span>auto-mapped · pencil to fix</span>':''}${(eP==null&&S.useElev)?'<span>elevation loading</span>':''}</div>`}
       ${hz&&!target?`<div class="hz">${hz}</div>`:''}
       ${gameStrip(h)}<div class="acts"><button class="btn" data-a="shot">${startOf(h)?'Mark ball · '+fmt(dist(startOf(h),P))+'':'Track shot'}</button>${stepper(h)}</div>`}
@@ -806,9 +820,14 @@ function scoreName(d){return ({'-3':'Albatross','-2':'Eagle','-1':'Birdie','0':'
 function stepper(h){const v=round&&round.scores[0][h.n-1];return `<div class="stp"><button data-a="sm" aria-label="One less">−</button><button data-a="sv" class="sv ${v==null?'ghost':''}" aria-label="Score"><b>${v??h.par}</b><small>${v==null?'tap for par':scoreName(v-h.par)}</small></button><button data-a="sp" aria-label="One more">+</button></div>`}
 function stepScore(d){if(!round)return;const h=H(),i=h.n-1,a=round.scores[0];if(d===0){if(a[i]==null)a[i]=h.par;else{openScore(hi);return}}else a[i]=a[i]==null?h.par+d:Math.max(1,a[i]+d);hapt();markScore(0,i);saveRound();render()}
 function scoreBtn(h){const v=round&&round.scores[0][h.n-1];return v?'Score · '+v:'Enter score'}
-$('#cardIn').addEventListener('click',e=>{const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
+function setCardMin(on){S.cardMin=!!on;saveS();track('card',{min:on?1:0});render();setTimeout(()=>{if(map)frame(false)},60)}
+/* swipe the yardage card down to shrink it, up to bring it back */
+{let sy=null,sx=0;const cd=$('#card');cd.addEventListener('touchstart',e=>{if(e.touches.length===1){sy=e.touches[0].clientY;sx=e.touches[0].clientX}},{passive:true});
+  cd.addEventListener('touchend',e=>{if(sy==null)return;const t=e.changedTouches[0],dy=t.clientY-sy,dx=t.clientX-sx;sy=null;if(Math.abs(dy)>40&&Math.abs(dy)>Math.abs(dx)*1.5&&!ED){if(dy>0&&!S.cardMin){cardSwipeAt=Date.now();setCardMin(true)}else if(dy<0&&S.cardMin){cardSwipeAt=Date.now();setCardMin(false)}}},{passive:true})}
+let cardSwipeAt=0;
+$('#cardIn').addEventListener('click',e=>{if(Date.now()-cardSwipeAt<450)return;const b=e.target.closest('[data-a]');if(!b)return;const a=b.dataset.a;
   if(a==='edh'){setHole(+b.dataset.i);return}if(a==='edok'){confirmHole();return}if(a==='edtee'){startEdit({only:'tee'});return}if(a==='edgreen'){startEdit({only:'green'});return}if(a==='edfull'){startEdit();return}if(a==='edreset'){resetHole(H().n);return}if(a==='edx'){exitEditor();return}
-  if(a==='edit')startEdit();else if(a==='qtee')quickTee();else if(a==='score')openScore(hi);else if(a==='preview')enterPreview(true);else if(a==='shot')shotTap();else if(a==='sm')stepScore(-1);else if(a==='sp')stepScore(1);else if(a==='sv')stepScore(0);else if(a==='glance')setGlance(true);else if(a==='wolf')openWolf(hi);else if(a==='plan')openPlan();else if(a==='game')showTab('card')});
+  if(a==='edit')startEdit();else if(a==='qtee')quickTee();else if(a==='score')openScore(hi);else if(a==='preview')enterPreview(true);else if(a==='shot')shotTap();else if(a==='sm')stepScore(-1);else if(a==='sp')stepScore(1);else if(a==='sv')stepScore(0);else if(a==='glance')setGlance(true);else if(a==='cardmin'||a==='cardmax'){setCardMin(a==='cardmin')}else if(a==='wolf')openWolf(hi);else if(a==='plan')openPlan();else if(a==='game')showTab('card')});
 
 /* ---------- glance mode ---------- */
 let glanceOn=false;
@@ -1383,6 +1402,7 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 /* ---------- what's new ---------- */
 const CHANGES=[
+ {v:'51',d:'Dec 12, 2026',t:'More map, easier aiming',i:['Swipe the yardage card down to shrink it to one line and see more of the hole. Swipe up (or tap the handle) to bring it back. Tap the numbers for glance','Press and hold the map, then drag to aim: the target follows just above your finger and drops where you let go','Fixed a bug that could clear scores on earlier holes when you edited a hole on the Scorecard']},
  {v:'49',d:'Dec 12, 2026',t:'Battery heads-up',i:['Glance shows your battery and roughly how long it will last, and warns you if it may run out before the 18th','Uses your pace of play and how fast your battery is actually draining','Automatic on Android. iPhones don\'t share battery level with web apps, so tap the battery line on glance and pick your % (two checks give an estimate)','Turn it off in Setup → Display']},
  {v:'48',d:'Dec 12, 2026',t:'Group round fixes',i:['One live round per golfer: if you\'re already in a group round at that course, scoring a hole puts you back in it instead of starting a second one','Group rounds are never cleared while you wait to tee off','Joining a round drops you straight onto the course, ready to play','Joined in Safari, then added Pin High to your home screen? The home-screen app now opens signed in and back in your round']},
  {v:'45',d:'Dec 6, 2026',t:'Smarter hole mapping',i:['Each green and tee box can only belong to one hole, so the auto-mapper no longer reuses the same green for several holes','Fixed scorecards that loaded extra blank holes (Carmel North), so tee yardages show up again','On clubs with thin map data, Pin High asks for one tap on each tee instead of guessing wrong']},
@@ -1517,7 +1537,7 @@ function finishEdit(){const e=editing,h=H(),h0=H0(hi);if(e.gp.length>2&&!e.snapp
 
 /* ---------- modal & tabs ---------- */
 let modalOnClose=null;
-function modal(html,bind,onClose){const m=$('#modal');modalOnClose=onClose||null;m.innerHTML='<div class="mbox">'+html+'</div>';m.hidden=false;m.onclick=e=>{if(e.target===m||e.target.closest('[data-x]'))closeModal()};if(bind)bind(m)}
+function modal(html,bind,onClose){/* a fresh pop-up every time, so tap handlers from earlier pop-ups can never fire again */const old=$('#modal'),m=old.cloneNode(false);old.replaceWith(m);modalOnClose=onClose||null;m.innerHTML='<div class="mbox">'+html+'</div>';m.hidden=false;m.onclick=e=>{if(e.target===m||e.target.closest('[data-x]'))closeModal()};if(bind)bind(m)}
 function closeModal(){const m=$('#modal');m.hidden=true;m.innerHTML='';if(tab==='card')renderCard();const f=modalOnClose;modalOnClose=null;if(f)f()}
 function showTab(t){tab=t;const pk=$('#picker');if(t!=='play'){if(!pk.hidden){pickerAway=true;pk.hidden=true}}else if(pickerAway){pickerAway=false;pk.hidden=false;renderPicker()}$$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));$('#pCard').hidden=t!=='card';$('#pBag').hidden=t!=='bag';$('#pStats').hidden=t!=='stats';if(t==='stats')renderStats();$('#pSet').hidden=t!=='set';
   if(t==='card')renderCard();if(t==='bag')renderBag();if(t==='set')renderSet();if(t==='play'){render();map&&map.invalidateSize()}}
@@ -1646,7 +1666,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='50';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='51';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&!DEMO&&!round.code&&!anyScores(round)&&idleFor()>EMPTY_IDLE){LS.del('last');newRound(true);hi=0;round.hole=0;saveRound();choosePlay()}
   else if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
