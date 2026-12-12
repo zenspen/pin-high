@@ -150,6 +150,10 @@ table.sc{border-collapse:collapse;width:100%;font-size:15px}
 .pv-top{display:flex;align-items:center;justify-content:space-between;gap:10px;margin:-4px 0 12px}.favb{flex:none;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:rgba(255,255,255,.05);color:var(--ink);font:600 13px Inter,sans-serif}.favb.on{border-color:var(--flag);color:var(--flag)}
 .stars{color:#3a4a40;letter-spacing:1px;font-size:16px}.stars i{font-style:normal}.stars .on{color:var(--flag)}.stars .half{background:linear-gradient(90deg,var(--flag) 50%,#3a4a40 50%);-webkit-background-clip:text;background-clip:text;color:transparent}
 .rate{display:flex;gap:2px}.rate button{background:none;border:0;padding:4px 3px;font-size:24px;line-height:1;color:#3a4a40}.rate button.on{color:var(--flag)}
+.gbat{margin-top:12px;display:inline-flex;align-items:center;gap:8px;padding:8px 14px;border-radius:999px;border:1.5px solid #2a2a2a;background:none;color:#b4b4b4;font:600 16px Inter,sans-serif}
+.gbat .bi{display:inline-block;width:20px;height:11px;border:2px solid currentColor;border-radius:3px;font-size:0;position:relative}.gbat .bi::after{content:"";position:absolute;right:-5px;top:2px;width:2px;height:4px;background:currentColor;border-radius:1px}
+.gbat.meh{color:#ffd21f;border-color:#5a4a10}.gbat.bad{color:#ff6b5b;border-color:#5a1f1a;background:rgba(255,80,60,.08)}
+#gBatPick{margin-top:10px;max-width:340px}#gBatPick .bpt{font:600 16px Inter,sans-serif;color:#ddd;margin-bottom:8px}.bpg{display:grid;grid-template-columns:repeat(5,1fr);gap:6px}.bpg button{padding:10px 0;border-radius:10px;border:1.5px solid #333;background:#111;color:#eee;font:700 16px Inter,sans-serif}.bph{font:500 12px Inter,sans-serif;color:#777;margin-top:8px}
 .mhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .mhead b{font:700 28px "Barlow Condensed"}
 .mhead button{font-weight:700;color:var(--flag);padding:8px}
@@ -395,7 +399,7 @@ const PRESETS=LIB.map(c=>({...c,match:new RegExp(c.match,'i')}));
 function libFor(name,center){return PRESETS.find(p=>p.match.test(name||'')&&(!center||dist(center,p.center)<6000))||null}
 
 /* ---------- state ---------- */
-const DEF={gDial:false,units:'yd',tee:'Blue',players:['Me'],elevPct:100,useElev:true,useWind:true,useTemp:true,baseTemp:72,arcs:true,wake:true,
+const DEF={batt:true,gDial:false,units:'yd',tee:'Blue',players:['Me'],elevPct:100,useElev:true,useWind:true,useTemp:true,baseTemp:72,arcs:true,wake:true,
  clubs:[['Dr',255],['3W',232],['5W',215],['4H',200],['5i',187],['6i',176],['7i',165],['8i',153],['9i',140],['PW',127],['GW',112],['SW',96],['LW',78]]};
 const S=Object.assign({},DEF,LS.get('settings',{}));
 const saveS=()=>LS.set('settings',S);
@@ -809,7 +813,7 @@ $('#cardIn').addEventListener('click',e=>{const b=e.target.closest('[data-a]');i
 /* ---------- glance mode ---------- */
 let glanceOn=false;
 function setGlance(on){if(on&&DEMO&&DEMO.step===3){$('#coach').hidden=true;const r=$('#cring');if(r)r.hidden=true}if(!on&&DEMO&&DEMO.step===3)setTimeout(()=>coachEvent('glance'),50);glanceOn=on;if(on&&round){round.g=(round.g||0)+1;if(round.g===1)track('glance')}$('#glance').hidden=!on;document.documentElement.style.background=on?'#000':'';const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=on?'#000000':'#0a130e';if(on){wake();dialEl.hidden=!S.gDial;$('#glance').classList.toggle('dialOn',!!S.gDial);drawGlance()}}
-$('#glance').onclick=()=>setGlance(false);
+$('#glance').onclick=e=>{const b=e.target.closest('[data-bat],[data-bv],#gBatPick');if(b){e.stopPropagation();if(b.dataset.bv){batRec(+b.dataset.bv,false,'manual');track('battery_log',{v:+b.dataset.bv});toast('Battery '+b.dataset.bv+'% logged')}else if(b.dataset.bat)batPick();return}setGlance(false)};
 /* thumb score dial: rotates with your thumb, snaps to each stroke with a little magnetism and a haptic tick */
 const hapt=(()=>{let lab=null;return ()=>{try{if(navigator.vibrate){navigator.vibrate(7);return}
   if(!lab){const i=document.createElement('input');i.type='checkbox';i.setAttribute('switch','');i.id='hx';i.style.cssText='position:fixed;left:-200px;top:0;opacity:0;pointer-events:none';
@@ -847,6 +851,32 @@ function windFlag(ws){const b=ws<2?0:Math.min(30,Math.round(ws));const key=Strin
 function glanceMusic(){const b=$('#gMusic');if(!b)return;const on=!!radio.ch;b.hidden=!on||!glanceOn;if(!on)return;const playing=radio.a&&!radio.a.paused;
   b.innerHTML=playing?'<svg viewBox="0 0 24 24"><rect x="5" y="4" width="5" height="16" rx="1.5"/><rect x="14" y="4" width="5" height="16" rx="1.5"/></svg>':'<svg viewBox="0 0 24 24"><path d="M7 4.5v15a1 1 0 0 0 1.5.86l12-7.5a1 1 0 0 0 0-1.72l-12-7.5A1 1 0 0 0 7 4.5z"/></svg>';b.setAttribute('aria-label',playing?'Pause music':'Play music')}
 $('#gMusic').addEventListener('click',e=>{e.stopPropagation();if(!radio.a||!radio.ch)return;if(radio.a.paused)radio.a.play().catch(()=>{});else radio.a.pause();glanceMusic()});
+/* ---------- battery heads-up on glance: will the phone make it to 18? ----------
+   Android (Chrome) reads the battery itself. iPhone doesn't let web apps see the battery, so there you tap your % in a couple of times. */
+let BAPI=null;
+if(navigator.getBattery)navigator.getBattery().then(b=>{BAPI=b;const rec=()=>batRec(b.level*100,b.charging,'auto');rec();b.addEventListener('levelchange',rec);b.addEventListener('chargingchange',rec);setInterval(rec,180000)}).catch(()=>{});
+function batRec(lv,charging,src){if(!round||round.demo)return;const B=round.bat=round.bat||{s:[]};if(charging){B.s=[];B.chg=1;saveRound();return}B.chg=0;
+  const t=Date.now(),last=B.s[B.s.length-1];if(last&&t-last[0]<60000&&src==='auto')return;B.s.push([t,Math.round(lv),src]);if(B.s.length>60)B.s.splice(0,B.s.length-60);saveRound();if(glanceOn)drawGlance()}
+function batEst(){if(!round||!round.bat||!round.bat.s.length)return null;const s=round.bat.s,now=Date.now(),cur=s[s.length-1];const lvl=cur[1];
+  const win=s.filter(x=>now-x[0]<75*60000);let rate=null;/* % per minute, least squares over the last 75 minutes */
+  if(win.length>=2&&win[win.length-1][0]-win[0][0]>=15*60000){const n=win.length,mx=win.reduce((a,x)=>a+x[0],0)/n,my=win.reduce((a,x)=>a+x[1],0)/n;let num=0,den=0;win.forEach(x=>{num+=(x[0]-mx)*(x[1]-my);den+=(x[0]-mx)**2});const r=-num/den*60000;if(r>0.02)rate=r}
+  const minsLeft=rate?Math.max(0,(lvl-3)/rate):null;
+  /* pace: minutes per hole from the holes you've scored, else ~14 */
+  const sc=round.scores[0].map((v,i)=>v!=null?i:-1).filter(i=>i>=0),n=round.pars.length;const played=sc.length;
+  const mph=played>=2?Math.min(25,Math.max(8,(now-(round.start||now))/60000/played)):14;const need=Math.max(0,(n-played))*mph+10;
+  let dieHole=null;if(minsLeft!=null&&minsLeft<need)dieHole=Math.min(n,played+Math.max(1,Math.floor(minsLeft/mph)));
+  return {lvl,rate,minsLeft,need,dieHole,mph,age:(now-cur[0])/60000,src:cur[2],nS:s.length}}
+const hm=m=>m>=60?Math.floor(m/60)+'h '+String(Math.round(m%60)).padStart(2,'0')+'m':Math.round(m)+'m';
+function batHtml(){if(S.batt===false||!round||round.demo)return '';const e=batEst(),ios=!BAPI;
+  if(!e)return ios?`<button class="gbat" data-bat="log"><span class="bi">▭</span>Battery check: tap to log your %</button>`:'';
+  if(e.rate==null)return `<button class="gbat" data-bat="log"><span class="bi">▭</span>${e.lvl}%${ios?(e.age>20?' · tap to update for an estimate':' · log again in a bit for an estimate'):' · measuring drain…'}</button>`;
+  const warn=e.dieHole!=null,low=e.minsLeft<e.need+30;
+  return `<button class="gbat ${warn?'bad':low?'meh':''}" data-bat="log"><span class="bi">▭</span>${e.lvl}% · about ${hm(e.minsLeft)} left${warn?` · may die around hole ${e.dieHole}`:''}${ios&&e.age>25?' · tap to update':''}</button>`}
+function batPick(){const el=$('#gBatPick');if(!el)return;el.hidden=!el.hidden;if(el.hidden)return;
+  el.innerHTML=`<div class="bpt">What does your battery say?</div><div class="bpg">${[100,90,80,70,60,50,40,30,20,10].map(v=>`<button data-bv="${v}">${v}%</button>`).join('')}</div><div class="bph">Pick the closest. Two checks 20+ minutes apart give an estimate.</div>`}
+let batWarned=0;
+function batCheck(){const e=batEst();if(!e||e.dieHole==null||S.batt===false)return;if(Date.now()-batWarned<40*60000)return;batWarned=Date.now();track('battery',{lvl:e.lvl,rate:+e.rate.toFixed(3),hole:e.dieHole,src:e.src});
+  toast(`Heads up: at this rate your battery could run out around hole ${e.dieHole}. Turn on Low Power Mode, lower your brightness, or use glance only when you need it.`,null,null,9000)}
 function drawGlance(){const g=$('#gBody');glanceMusic();dialSync();const h=H(),P=pos(),G=pinOf(h)||h.gc;const head=`<div class="gh">Hole ${h.n} · Par ${h.par}${h.hcp?' · Hcp '+h.hcp:''}</div>`;
   if(!G||!P){g.innerHTML=head+`<div class="gl" style="font-size:18px">${!G?'This hole isn\'t mapped yet':'Waiting for GPS…'}</div>`;$('#gFoot').innerHTML='';$('#gWind').hidden=true;return}
   const dC=dist(P,G);let fb,est=false;if(h.gp)fb=frontBack(P,h.gp,G);else{fb=[Math.max(0,dC-12/YD),dC+12/YD];est=true}
@@ -858,7 +888,7 @@ function drawGlance(){const g=$('#gBody');glanceMusic();dialSync();const h=H(),P
   const wind='';
   const acc=preview?'Preview':(me.pos?'GPS ±'+Math.round((me.acc||0)*U())+' '+(S.units==='yd'?'yd':'m'):'');const sc=round&&round.scores[0][h.n-1];
   const foot=`<div class="ga">${e?`<span>${e.ft>=0?'▲':'▼'} ${Math.abs(Math.round(e.ft))} ft</span>`:''}${wx?`<span>${Math.round(wx.t)}°F</span>`:''}${acc?`<span>${acc}</span>`:''}</div>`;
-  $('#gFoot').innerHTML=foot;
+  $('#gFoot').innerHTML=foot+batHtml()+'<div id="gBatPick" hidden></div>';batCheck();
   g.innerHTML=`<div class="gL">`+head+`<div class="gl">${pinOf(h)?'PIN':'MIDDLE'}</div><div class="gm">${fmt(dC)}</div></div>
    <div class="gR"><div class="gfb"><div><b>${est?'≈':''}${fmt(fb[0])}</b><span class="gl">Front</span></div><div><b>${est?'≈':''}${fmt(fb[1])}</b><span class="gl">Back</span></div></div>
    ${dC>20?`<div class="gp">Plays ${pY}${cl?`<span class="club">${esc(cl[0])}</span>`:''}</div>`:''}</div>
@@ -1353,6 +1383,7 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 /* ---------- what's new ---------- */
 const CHANGES=[
+ {v:'49',d:'Dec 12, 2026',t:'Battery heads-up',i:['Glance shows your battery and roughly how long it will last, and warns you if it may run out before the 18th','Uses your pace of play and how fast your battery is actually draining','Automatic on Android. iPhones don\'t share battery level with web apps, so tap the battery line on glance and pick your % (two checks give an estimate)','Turn it off in Setup → Display']},
  {v:'48',d:'Dec 12, 2026',t:'Group round fixes',i:['One live round per golfer: if you\'re already in a group round at that course, scoring a hole puts you back in it instead of starting a second one','Group rounds are never cleared while you wait to tee off','Joining a round drops you straight onto the course, ready to play','Joined in Safari, then added Pin High to your home screen? The home-screen app now opens signed in and back in your round']},
  {v:'45',d:'Dec 6, 2026',t:'Smarter hole mapping',i:['Each green and tee box can only belong to one hole, so the auto-mapper no longer reuses the same green for several holes','Fixed scorecards that loaded extra blank holes (Carmel North), so tee yardages show up again','On clubs with thin map data, Pin High asks for one tap on each tee instead of guessing wrong']},
  {v:'44',d:'Dec 6, 2026',t:'Clubs with more than one course',i:['Clubs like Carmel Country Club with a North and South course now ask which one you\'re playing, and load the right scorecard, tees and holes for it','Each course keeps its own shared map, so fixes on North never mess up South']},
@@ -1441,7 +1472,7 @@ function renderSet(){const p=$('#pSet');const tg=(k,lab,sub)=>`<div class="row">
    <h3>Plays-like</h3><div class="box">${tg('useElev','Elevation','USGS 1 m lidar where available, ~3 ft = 1 yd')}${tg('useWind','Wind','Live 10 m wind; into +1%/mph, down −0.5%/mph')}${tg('useTemp','Temperature','Colder air flies shorter')}
    <div class="row"><div class="grow">Your baseline temp<small>Temp your carry numbers were measured in</small></div><input type="number" inputmode="numeric" id="baseT" value="${S.baseTemp}" style="width:80px;text-align:right"></div>
    <div class="row"><div class="grow">Elevation strength<small>100% is the standard rule</small></div><input type="number" inputmode="numeric" id="elevP" value="${S.elevPct}" style="width:80px;text-align:right"></div></div>
-   <h3>Display</h3><div class="box"><div class="row"><span class="grow">Units</span><div class="seg"><button data-u="yd" class="${S.units==='yd'?'on':''}">Yards</button><button data-u="m" class="${S.units==='m'?'on':''}">Meters</button></div></div>${tg('arcs','Distance arcs','100/150/200/250 rings from you')}${tg('wake','Keep screen on','Stops the phone sleeping mid-round')}${tg('gDial','Score dial on glance','Roll a dial in the corner of glance to enter your score. Off keeps glance yardage-only')}</div>
+   <h3>Display</h3><div class="box"><div class="row"><span class="grow">Units</span><div class="seg"><button data-u="yd" class="${S.units==='yd'?'on':''}">Yards</button><button data-u="m" class="${S.units==='m'?'on':''}">Meters</button></div></div>${tg('arcs','Distance arcs','100/150/200/250 rings from you')}${tg('wake','Keep screen on','Stops the phone sleeping mid-round')}${tg('batt','Battery heads-up on glance','Warns you if your battery may not last the round. Automatic on Android; on iPhone you tap your % in a couple of times')}${tg('gDial','Score dial on glance','Roll a dial in the corner of glance to enter your score. Off keeps glance yardage-only')}</div>
    ${SUPPORT.venmo?`<h3>Support Pin High</h3><div class="box"><div class="row"><div class="grow">Pin High is free with no ads<small>If it helps your game, a tip keeps it running</small></div><a class="chip" href="https://venmo.com/u/${encodeURIComponent(SUPPORT.venmo)}" target="_blank" rel="noopener">${esc(SUPPORT.label)}</a></div></div>`:''}
    <h3>Help &amp; feedback</h3><div class="box"><div class="row"><div class="grow">What's new<small>Version ${VER} · ${esc(CHANGES[0].t)}</small></div><button class="chip" id="hNew">See all</button></div><div class="row"><span class="grow">How Pin High works</span><button class="chip" id="hIntro">Show</button></div><div class="row"><div class="grow">Report a bug<small>Something wrong or broken</small></div><button class="chip" id="hBug">Report</button></div><div class="row"><div class="grow">Suggest a feature<small>What would make it better</small></div><button class="chip" id="hIdea">Suggest</button></div>${PROF&&PROF.id===ADMIN_ID?'<div class="row"><span class="grow"><b>Course editor</b><small>Check and lock in every tee and green on this course</small></span><button class="chip" id="hEditor">Open</button></div><div class="row"><span class="grow"><b>Admin dashboard</b><small>Golfers, courses, rounds, usage, feedback</small></span><a class="chip" href="/admin.html">Open</a></div><div class="row"><span class="grow"><b>Feedback inbox</b></span><button class="chip" id="hInbox">Open</button></div>':''}</div>
    <h3>Hole mapping</h3><div class="box"><div class="row"><div class="grow">Mapping code<small>Hole edits already sync to everyone automatically. This copies them as a code too.</small></div><button class="chip" id="expM">Copy</button></div><div class="row"><input id="impM" placeholder="Paste a mapping code"><button class="chip" id="impB">Import</button></div>${Object.keys(OV).length?'<div class="row"><span class="grow">Reset to the shared map</span><button class="chip" id="clrM">Clear</button></div>':''}</div>
@@ -1615,7 +1646,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='48';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='49';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&!DEMO&&!round.code&&!anyScores(round)&&idleFor()>EMPTY_IDLE){LS.del('last');newRound(true);hi=0;round.hole=0;saveRound();choosePlay()}
   else if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
