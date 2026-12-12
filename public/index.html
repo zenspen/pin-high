@@ -725,7 +725,7 @@ function drawHole(reframe){if(!C||!map)return;gStatic.clearLayers();target=null;
 let aimBlock=0;
 function onMapClick(e){if(Date.now()-aimBlock<600)return;const p=[e.latlng.lat,e.latlng.lng];if(editing)return editClick(p);
   const h=H();if(pinMode){if(!h.gc)return;const ok=h.gp?inPoly(p,h.gp)||dist(p,h.gc)<12:dist(p,h.gc)<30;if(!ok){toast('Tap on the green to place the pin');return}round.pins[h.n]=p;saveRound();track('pin');pinMode=false;$('#rbPin').classList.remove('on');drawHole(false);toast('Pin set for hole '+h.n,'Reset',()=>{delete round.pins[h.n];saveRound();drawHole(false)});return}
-  target=p;if(round)round.tg=(round.tg||0)+1;coachEvent('target');if(!LS.get('aimTip',0)){LS.set('aimTip',1);setTimeout(()=>toast('Tip: press and hold anywhere on the map, then drag. The target moves with your finger without being under it',null,null,5500),600)}elevOf(p).then(()=>render());render()}
+  target=p;if(round)round.tg=(round.tg||0)+1;coachEvent('target');if(!DEMO&&!LS.get('aimTip',0)){LS.set('aimTip',1);setTimeout(()=>toast('Tip: press and hold anywhere on the map, then drag. The target moves with your finger without being under it',null,null,5500),600)}elevOf(p).then(()=>render());render()}
 
 /* ---------- render (card + dynamic layer) ---------- */
 let rq=0,dragging=false;function render(){if(rq)return;rq=requestAnimationFrame(()=>{rq=0;try{if(!dragging&&!editing)drawDyn();drawCard()}catch(err){console.error(err)}})}
@@ -845,7 +845,7 @@ $('#cardIn').addEventListener('click',e=>{if(Date.now()-cardSwipeAt<450)return;c
 
 /* ---------- glance mode ---------- */
 let glanceOn=false;
-function setGlance(on){if(on&&DEMO&&DEMO.step===3){$('#coach').hidden=true;const r=$('#cring');if(r)r.hidden=true}if(!on&&DEMO&&DEMO.step===3)setTimeout(()=>coachEvent('glance'),50);glanceOn=on;if(on&&round){round.g=(round.g||0)+1;if(round.g===1)track('glance')}$('#glance').hidden=!on;document.documentElement.style.background=on?'#000':'';const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=on?'#000000':'#0a130e';if(on){wake();const gs=gScoreMode();dialEl.hidden=gs!=='dial';$('#glance').classList.toggle('dialOn',gs==='dial');$('#glance').classList.toggle('scoreOn',gs==='buttons'||gs==='row');drawGlance()}}
+function setGlance(on){const gStep=DEMO&&DEMO.step>=0&&COACH[DEMO.step]&&COACH[DEMO.step].wait==='glance';if(on&&gStep){$('#coach').hidden=true;const r=$('#cring');if(r)r.hidden=true}if(!on&&gStep)setTimeout(()=>coachEvent('glance'),50);glanceOn=on;if(on&&round){round.g=(round.g||0)+1;if(round.g===1)track('glance')}$('#glance').hidden=!on;document.documentElement.style.background=on?'#000':'';const tc=document.querySelector('meta[name=theme-color]');if(tc)tc.content=on?'#000000':'#0a130e';if(on){wake();const gs=gScoreMode();dialEl.hidden=gs!=='dial';$('#glance').classList.toggle('dialOn',gs==='dial');$('#glance').classList.toggle('scoreOn',gs==='buttons'||gs==='row');drawGlance()}}
 $('#glance').onclick=e=>{const sb=e.target.closest('[data-gsc],[data-gsv],#gScore');if(sb){e.stopPropagation();if(sb.dataset.gsc!=null||sb.dataset.gsv)glanceScoreTap(sb);return}const b=e.target.closest('[data-bat],[data-bv],#gBatPick');if(b){e.stopPropagation();if(b.dataset.bv){batRec(+b.dataset.bv,false,'manual');track('battery_log',{v:+b.dataset.bv});toast('Battery '+b.dataset.bv+'% logged')}else if(b.dataset.bat)batPick();return}setGlance(false)};
 /* thumb score dial: rotates with your thumb, snaps to each stroke with a little magnetism and a haptic tick */
 const hapt=(()=>{let lab=null;return ()=>{try{if(navigator.vibrate){navigator.vibrate(7);return}
@@ -912,7 +912,7 @@ function batCheck(){const e=batEst();if(!e||e.dieHole==null||S.batt===false)retu
   toast(`Heads up: at this rate your battery could run out around hole ${e.dieHole}. Turn on Low Power Mode, lower your brightness, or use glance only when you need it.`,null,null,9000)}
 /* scoring on glance: off, big − / + buttons, a row of numbers, or the thumb dial (chosen in Setup) */
 function gScoreMode(){if(S.gScore==null)return S.gDial?'dial':'buttons';return S.gScore}
-function glanceScore(){const el=$('#gScore');const m=gScoreMode();if(!el)return;if(!round||round.demo||!C||(m!=='buttons'&&m!=='row')){el.hidden=true;return}el.hidden=false;
+function glanceScore(){const el=$('#gScore');const m=gScoreMode();if(!el)return;if(!round||!C||(m!=='buttons'&&m!=='row')){el.hidden=true;return}el.hidden=false;
   const i=scoreIdx(),h=H(i),v=round.scores[0][i],lab=`<div class="gsl ${i!==hi?'owe':''}">HOLE ${h.n} · ${v==null?'NOT SCORED':scoreName(v-h.par).toUpperCase()}</div>`;
   if(m==='buttons')el.innerHTML=lab+`<div class="gsb"><button data-gsc="-1" aria-label="One less">−</button><button data-gsc="0" class="gsv ${v==null?'ghost':''}" aria-label="Score">${v??h.par}</button><button data-gsc="1" aria-label="One more">+</button></div>`;
   else{const lo=Math.max(1,h.par-1),opts=[lo,lo+1,lo+2,lo+3,lo+4];if(v!=null&&!opts.includes(v))opts[v<lo?0:4]=v;el.innerHTML=lab+`<div class="gsr">${opts.map(x=>`<button data-gsv="${x}" class="${v===x?'on':''} ${x===h.par&&v==null?'par':''}">${x}</button>`).join('')}</div>`}}
@@ -1409,10 +1409,14 @@ $('#demoExit').onclick=()=>{track('demo_exit');stopDemo();choosePlay()};
 const COACH=[
   {sel:'#cardIn .fcb',t:'Live yardages to the front, middle and back of the green. Your dot is walking up the fairway, so watch them count down.'},
   {sel:'#cardIn .plays',t:'"Plays like" adds the real elevation, live wind and temperature, then picks your club from your bag.'},
-  {sel:'#map',t:'Tap anywhere on the map to drop a target. You get the distance to it and from it to the green.',wait:'target',center:1},
-  {sel:'#cardIn [data-a=glance]',t:'Tap the big number for Glance: a dark, battery-friendly screen you can leave on all round. Tap it again to come back.',wait:'glance'},
-  {sel:'#cardIn .stp',t:'Score with one tap. The middle is par, minus for birdie, plus for bogey. Your group can share one live card.'},
-  {sel:'#demoExit',t:'That\'s the tour. When you\'re at a course, tap here, pick it, and you\'re playing.',last:1}];
+  {sel:'#map',t:'Tap the map to drop a target. Or press and hold anywhere, then slide: the target moves like a trackpad, so your finger never covers it.',wait:'target',center:1},
+  {sel:'#cardIn [data-a=plan]',t:'Not sure how to play it? Plan shows a couple of ways to attack this hole with your clubs. Use it or ignore it.'},
+  {sel:'#cardIn [data-a=glance]',t:'Tap the big number for Glance: huge numbers you can read in the sun, a wind arrow, music controls and score buttons. Tap it again to come back.',wait:'glance'},
+  {sel:'#cardIn .stp',t:'Score with one tap. The middle is par, minus for birdie, plus for bogey. Walked to the next tee first? It still goes on the hole you just finished.'},
+  {sel:'#cardIn .grab',t:'Swipe this card down to see more of the map. Swipe up to bring it back.'},
+  {sel:'#holeBtn',t:'Tap the hole to jump to any hole, switch tees or change courses.'},
+  {sel:'[data-tab="card"]',t:'Playing with friends? Invite them from the Scorecard. Everyone shares one live card, and you can play skins, Nassau, wolf, scramble and more.'},
+  {sel:'#demoExit',t:'That\'s the tour. When you\'re at a course, tap here, search for it, star it as a favorite and you\'re playing.',last:1}];
 function coachGo(i){if(!DEMO)return;DEMO.step=i;const st=COACH[i];if(!st){coachEnd();return}const el=$(st.sel);if(!el){coachGo(i+1);return}
   let ring=$('#cring');if(!ring){ring=document.createElement('div');ring.id='cring';ring.className='ring';document.body.appendChild(ring)}
   const r=el.getBoundingClientRect(),box=st.center?{left:innerWidth*.2,top:innerHeight*.32,width:innerWidth*.6,height:innerHeight*.22}:{left:r.left-6,top:r.top-6,width:r.width+12,height:r.height+12};
@@ -1430,6 +1434,7 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 /* ---------- what's new ---------- */
 const CHANGES=[
+ {v:'54',d:'Dec 12, 2026',t:'Fresh demo tour',i:['The demo hole now shows off trackpad aiming, Plan, Glance scoring, the swipe-down card, changing courses and group games']},
  {v:'53',d:'Dec 12, 2026',t:'Scores land on the right hole',i:['Walked to the next tee before entering your score? Scoring now goes to the hole you just finished (it says HOLE 16 in yellow). Keep tapping + or − to fix it; a few seconds after your last tap, scoring moves to the hole you are on','Fixed a bug where editing one hole on the Scorecard could change other holes you had opened earlier']},
  {v:'52',d:'Dec 12, 2026',t:'Score from glance, your way',i:['Scoring is back on glance. Pick a style in Setup → Display: big − / + buttons, a row of numbers, the thumb dial, or off','Aim like a trackpad: hold anywhere on the map and drag, and the target moves with your finger without being under it']},
  {v:'51',d:'Dec 12, 2026',t:'More map, easier aiming',i:['Swipe the yardage card down to shrink it to one line and see more of the hole. Swipe up (or tap the handle) to bring it back. Tap the numbers for glance','Press and hold the map, then drag to aim: the target follows just above your finger and drops where you let go','Fixed a bug that could clear scores on earlier holes when you edited a hole on the Scorecard']},
@@ -1696,7 +1701,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='53';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='54';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&!DEMO&&!round.code&&!anyScores(round)&&idleFor()>EMPTY_IDLE){LS.del('last');newRound(true);hi=0;round.hole=0;saveRound();choosePlay()}
   else if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
