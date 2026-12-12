@@ -166,6 +166,7 @@ table.sc{border-collapse:collapse;width:100%;font-size:15px}
 .gsb button:active,.gsr button:active{background:#1c1c1c}
 #glance.scoreOn{padding-bottom:calc(var(--sb) + 150px)}#glance.scoreOn #gMusic{top:calc(var(--st) + 6px);bottom:auto}
 @media (orientation:landscape) and (max-height:600px){#gScore{position:static;grid-column:2;grid-row:5;align-self:start;justify-self:center;transform:scale(.8);transform-origin:top center;margin-top:2px}#glance.scoreOn{padding-bottom:calc(var(--sb) + 8px)}}
+.stp.owe .sv{border-color:var(--flag)}.gsl.owe{color:#ffd21f}
 .mhead{display:flex;align-items:center;justify-content:space-between;margin-bottom:8px}
 .mhead b{font:700 28px "Barlow Condensed"}
 .mhead button{font-weight:700;color:var(--flag);padding:8px}
@@ -830,8 +831,8 @@ function drawCard(){const el=$('#cardIn');if(!C){el.innerHTML='<div class="empty
   if(C&&round&&!DEMO&&!html.includes('class="gstrip"'))html+=gameStrip(H());
   el.innerHTML=html;document.documentElement.style.setProperty('--card',($('#card').offsetHeight+56)+'px')}
 function scoreName(d){return ({'-3':'Albatross','-2':'Eagle','-1':'Birdie','0':'Par','1':'Bogey','2':'Double','3':'Triple'})[d]||((d>0?'+':'')+d)}
-function stepper(h){const v=round&&round.scores[0][h.n-1];return `<div class="stp"><button data-a="sm" aria-label="One less">−</button><button data-a="sv" class="sv ${v==null?'ghost':''}" aria-label="Score"><b>${v??h.par}</b><small>${v==null?'tap for par':scoreName(v-h.par)}</small></button><button data-a="sp" aria-label="One more">+</button></div>`}
-function stepScore(d){if(!round)return;const h=H(),i=h.n-1,a=round.scores[0];if(d===0){if(a[i]==null)a[i]=h.par;else{openScore(hi);return}}else a[i]=a[i]==null?h.par+d:Math.max(1,a[i]+d);hapt();markScore(0,i);saveRound();render()}
+function stepper(h0){const si=scoreIdx(),h=H(si),owe=si!==hi,v=round&&round.scores[0][si];return `<div class="stp ${owe?'owe':''}"><button data-a="sm" aria-label="One less">−</button><button data-a="sv" class="sv ${v==null?'ghost':''}" aria-label="Score"><b>${v??h.par}</b><small>${owe?'hole '+h.n+' · ':''}${v==null?'tap for par':scoreName(v-h.par)}</small></button><button data-a="sp" aria-label="One more">+</button></div>`}
+function stepScore(d){if(!round)return;const i=scoreIdx(),h=H(i),a=round.scores[0],owe=i!==hi;if(d===0){if(a[i]==null)a[i]=h.par;else{openScore(i);return}}else a[i]=a[i]==null?h.par+d:Math.max(1,a[i]+d);hapt();if(owe)oweTouch(i);markScore(0,i);saveRound();if(owe)toast('Hole '+h.n+': '+a[i]+' saved. Taps go back to hole '+H().n+' in a few seconds',null,null,3500);render()}
 function scoreBtn(h){const v=round&&round.scores[0][h.n-1];return v?'Score · '+v:'Enter score'}
 function setCardMin(on){S.cardMin=!!on;saveS();track('card',{min:on?1:0});render();setTimeout(()=>{if(map)frame(false)},60)}
 /* swipe the yardage card down to shrink it, up to bring it back */
@@ -853,8 +854,8 @@ const hapt=(()=>{let lab=null;return ()=>{try{if(navigator.vibrate){navigator.vi
 const SNAME={'-3':'Albatross','-2':'Eagle','-1':'Birdie','0':'Par','1':'Bogey','2':'Double','3':'Triple'};
 const DL={disp:4,target:4,val:4,drag:null,raf:0,set:false,hole:-1};
 const dialEl=$('#gDial');
-function dialSync(){if(DL.drag||!C||!round)return;const h=H(),sc=round.scores[0][hi];const v=sc??h.par;if(DL.hole!==hi){DL.disp=v;DL.hole=hi}DL.val=v;DL.target=v;DL.set=sc!=null;dialAnim()}
-function dialDraw(){const h=H(),par=h.par,cx=190,cy=190,step=18;let t='';
+function dialSync(){if(DL.drag||!C||!round)return;const si=scoreIdx(),h=H(si),sc=round.scores[0][si];const v=sc??h.par;if(DL.hole!==si){DL.disp=v;DL.hole=si}DL.val=v;DL.target=v;DL.set=sc!=null;dialAnim()}
+function dialDraw(){const h=H(DL.hole!=null?DL.hole:hi),par=h.par,cx=190,cy=190,step=18;let t='';
   t+=`<path d="M ${cx-152} ${cy} A 152 152 0 0 1 ${cx} ${cy-152} L ${cx} ${cy-116} A 116 116 0 0 0 ${cx-116} ${cy} Z" fill="#151515"/>`;
   for(let s=Math.max(1,Math.floor(DL.disp)-4);s<=Math.ceil(DL.disp)+4;s++){const a=(225+(DL.disp-s)*step)*D2R;if(a<172*D2R||a>278*D2R)continue;
     const on=s===DL.val,x=cx+134*Math.cos(a),y=cy+134*Math.sin(a);const fade=Math.max(0,1-Math.abs(225-a/D2R)/55);
@@ -870,7 +871,7 @@ dialEl.addEventListener('pointerdown',e=>{e.stopPropagation();e.preventDefault()
 dialEl.addEventListener('pointermove',e=>{if(!DL.drag)return;let a=dAng(e);if(a<0)a+=360;const raw=DL.drag.v0+(a-DL.drag.a0)/18;const v=Math.max(1,Math.min(H().par+6,Math.round(raw)));
   if(Math.abs(a-DL.drag.a0)>3)DL.drag.moved=true;if(v!==DL.val){DL.val=v;hapt()}DL.target=v+(Math.max(1,Math.min(H().par+6,raw))-v)*.35});
 const dialEnd=()=>{if(!DL.drag)return;const moved=DL.drag.moved;DL.drag=null;DL.target=DL.val;dialEl.classList.remove('act');
-  if(moved&&round){round.scores[0][hi]=DL.val;DL.set=true;markScore(0,hi);saveRound();hapt();render()}dialAnim()};
+  if(moved&&round){const si=DL.hole!=null?DL.hole:hi;round.scores[0][si]=DL.val;DL.set=true;if(si!==hi)oweTouch(si);markScore(0,si);saveRound();hapt();render()}dialAnim()};
 dialEl.addEventListener('pointerup',dialEnd);dialEl.addEventListener('pointercancel',dialEnd);
 /* wind: an arrow with a wiggling tail. It points where the wind is going; longer and faster wiggle = stronger wind */
 let wfKey='';
@@ -912,12 +913,12 @@ function batCheck(){const e=batEst();if(!e||e.dieHole==null||S.batt===false)retu
 /* scoring on glance: off, big − / + buttons, a row of numbers, or the thumb dial (chosen in Setup) */
 function gScoreMode(){if(S.gScore==null)return S.gDial?'dial':'buttons';return S.gScore}
 function glanceScore(){const el=$('#gScore');const m=gScoreMode();if(!el)return;if(!round||round.demo||!C||(m!=='buttons'&&m!=='row')){el.hidden=true;return}el.hidden=false;
-  const h=H(),i=h.n-1,v=round.scores[0][i],lab=`<div class="gsl">HOLE ${h.n} · ${v==null?'NOT SCORED':scoreName(v-h.par).toUpperCase()}</div>`;
+  const i=scoreIdx(),h=H(i),v=round.scores[0][i],lab=`<div class="gsl ${i!==hi?'owe':''}">HOLE ${h.n} · ${v==null?'NOT SCORED':scoreName(v-h.par).toUpperCase()}</div>`;
   if(m==='buttons')el.innerHTML=lab+`<div class="gsb"><button data-gsc="-1" aria-label="One less">−</button><button data-gsc="0" class="gsv ${v==null?'ghost':''}" aria-label="Score">${v??h.par}</button><button data-gsc="1" aria-label="One more">+</button></div>`;
   else{const lo=Math.max(1,h.par-1),opts=[lo,lo+1,lo+2,lo+3,lo+4];if(v!=null&&!opts.includes(v))opts[v<lo?0:4]=v;el.innerHTML=lab+`<div class="gsr">${opts.map(x=>`<button data-gsv="${x}" class="${v===x?'on':''} ${x===h.par&&v==null?'par':''}">${x}</button>`).join('')}</div>`}}
-function glanceScoreTap(b){if(!round)return;const h=H(),i=h.n-1,a=round.scores[0];
+function glanceScoreTap(b){if(!round)return;const i=scoreIdx(),h=H(i),a=round.scores[0];
   if(b.dataset.gsv)a[i]=+b.dataset.gsv;else{const d=+b.dataset.gsc;if(d===0){if(a[i]==null)a[i]=h.par;else return}else a[i]=a[i]==null?h.par+d:Math.max(1,a[i]+d)}
-  hapt();markScore(0,i);saveRound();track('glance_score',{m:gScoreMode()});glanceScore();render()}
+  hapt();if(i!==hi)oweTouch(i);markScore(0,i);saveRound();track('glance_score',{m:gScoreMode()});glanceScore();render()}
 function drawGlance(){const g=$('#gBody');glanceMusic();glanceScore();dialSync();const h=H(),P=pos(),G=pinOf(h)||h.gc;const head=`<div class="gh">Hole ${h.n} · Par ${h.par}${h.hcp?' · Hcp '+h.hcp:''}</div>`;
   if(!G||!P){g.innerHTML=head+`<div class="gl" style="font-size:18px">${!G?'This hole isn\'t mapped yet':'Waiting for GPS…'}</div>`;$('#gFoot').innerHTML='';$('#gWind').hidden=true;return}
   const dC=dist(P,G);let fb,est=false;if(h.gp)fb=frontBack(P,h.gp,G);else{fb=[Math.max(0,dC-12/YD),dC+12/YD];est=true}
@@ -944,7 +945,12 @@ setInterval(updChips,3000);
 $('#gpsChip').onclick=()=>{if(DEMO){toast('This is the demo hole. Pick your course to play for real.');return}
   if(preview){const mi=me.pos&&C?dist(me.pos,C.center)/1609.34:null;toast(mi!=null?`Preview mode: you're ${mi<10?mi.toFixed(1):Math.round(mi)} miles from ${C.name.replace(/ Golf (Course|Club)$/,'')}. Drag the dot to scout any shot. Live GPS takes over when you get to the course.`:'Preview mode: drag the dot to scout any shot. Live GPS takes over when you get to the course.',null,null,7000);return}
   toast(me.pos?'Live GPS. Accuracy is about '+Math.round((me.acc||0)*U())+(S.units==='yd'?' yards':' m')+'. Standing still for a few seconds sharpens it.':'Waiting for GPS. Make sure location is allowed for Pin High.',null,null,5000)};
-function setHole(i,{reframe=true}={}){if(!C)return;hi=(i+C.holes.length)%C.holes.length;round.hole=hi;saveRound();target=null;if(pinMode){pinMode=false;$('#rbPin').classList.remove('on')}drawHole(reframe);updChips()}
+/* moved on to the next hole without scoring the last one? Scores go to the hole you just finished until it has one (20 min max) */
+function scoreIdx(){if(!round||!C)return hi;const o=round.owe,n=C.holes.length;if(o&&hi===(o.i+1)%n&&((round.scores[0][o.i]==null&&Date.now()-o.t<20*60000)||(o.ed&&Date.now()-o.ed<OWE_HOLD)))return o.i;return hi}
+const OWE_HOLD=8000;let oweTm=0;function oweTouch(i){const o=round&&round.owe;if(!o||o.i!==i)return;o.ed=Date.now();clearTimeout(oweTm);oweTm=setTimeout(()=>{render();if(!$('#glance').hidden)glanceScore()},OWE_HOLD+100)}
+function setHole(i,{reframe=true}={}){if(!C)return;const prev=hi,nh=(i+C.holes.length)%C.holes.length;
+  if(round&&!round.demo&&nh===(prev+1)%C.holes.length&&round.scores[0][prev]==null&&anyScores(round))round.owe={i:prev,t:Date.now()};else if(round&&round.owe&&nh!==(round.owe.i+1)%C.holes.length)round.owe=null;
+  hi=nh;round.hole=hi;saveRound();target=null;if(pinMode){pinMode=false;$('#rbPin').classList.remove('on')}drawHole(reframe);updChips()}
 $('#prevH').onclick=()=>setHole(hi-1);$('#nextH').onclick=()=>setHole(hi+1);
 $('#holeBtn').onclick=()=>{if(!C){$('#picker').hidden=false;return}const sc=round.scores[0];
   modal(`<div class="mhead"><b>Go to hole</b><button data-x>Close</button></div><button class="course" id="ghCourse" style="margin-bottom:12px"><b>${esc(C.name)}</b><small>Tap to play or scout a different course</small></button>${C.tees?`<div class="seg" style="margin-bottom:14px">${Object.keys(C.tees).map(t=>`<button data-tee="${esc(t)}" class="${t===S.tee?'on':''}">${esc(t)}</button>`).join('')}</div>`:''}<div class="grid18">${C.holes.map((b,i)=>`<button data-h="${i}" class="${i===hi?'on':''}">${b.n}<small>${sc[i]?sc[i]:'par '+b.par}</small></button>`).join('')}</div>`,m=>{m.querySelector('#ghCourse').onclick=()=>{closeModal();choosePlay()};m.querySelectorAll('[data-h]').forEach(b=>b.onclick=()=>{closeModal();setHole(+b.dataset.h)});m.querySelectorAll('[data-tee]').forEach(b=>b.onclick=()=>{setTee(b.dataset.tee);m.querySelectorAll('[data-tee]').forEach(x=>x.classList.toggle('on',x===b));toast(b.dataset.tee+' tees'+(teeApprox()?' · yardages approximate':''))})})};
@@ -1424,6 +1430,7 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 /* ---------- what's new ---------- */
 const CHANGES=[
+ {v:'53',d:'Dec 12, 2026',t:'Scores land on the right hole',i:['Walked to the next tee before entering your score? Scoring now goes to the hole you just finished (it says HOLE 16 in yellow). Keep tapping + or − to fix it; a few seconds after your last tap, scoring moves to the hole you are on','Fixed a bug where editing one hole on the Scorecard could change other holes you had opened earlier']},
  {v:'52',d:'Dec 12, 2026',t:'Score from glance, your way',i:['Scoring is back on glance. Pick a style in Setup → Display: big − / + buttons, a row of numbers, the thumb dial, or off','Aim like a trackpad: hold anywhere on the map and drag, and the target moves with your finger without being under it']},
  {v:'51',d:'Dec 12, 2026',t:'More map, easier aiming',i:['Swipe the yardage card down to shrink it to one line and see more of the hole. Swipe up (or tap the handle) to bring it back. Tap the numbers for glance','Press and hold the map, then drag to aim: the target follows just above your finger and drops where you let go','Fixed a bug that could clear scores on earlier holes when you edited a hole on the Scorecard']},
  {v:'49',d:'Dec 12, 2026',t:'Battery heads-up',i:['Glance shows your battery and roughly how long it will last, and warns you if it may run out before the 18th','Uses your pace of play and how fast your battery is actually draining','Automatic on Android. iPhones don\'t share battery level with web apps, so tap the battery line on glance and pick your % (two checks give an estimate)','Turn it off in Setup → Display']},
@@ -1689,7 +1696,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='52';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='53';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&!DEMO&&!round.code&&!anyScores(round)&&idleFor()>EMPTY_IDLE){LS.del('last');newRound(true);hi=0;round.hole=0;saveRound();choosePlay()}
   else if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
