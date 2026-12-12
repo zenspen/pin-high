@@ -11,7 +11,7 @@
 <title>Pin High</title>
 <link rel="apple-touch-icon" href="apple-touch-icon.png?v=2">
 <link rel="icon" type="image/svg+xml" href="icon-rounded.svg">
-<link rel="manifest" href="manifest.webmanifest">
+<link rel="manifest" id="mfLink" href="manifest.webmanifest">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -350,7 +350,7 @@ textarea{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rgba(2
 /* ---------- utilities ---------- */
 const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const BK_KEYS=['settings','history','shots','recent','favs','myRatings'];let bkT=0;function backupSoon(){clearTimeout(bkT);bkT=setTimeout(()=>backupNow(),5000)}
+let pickerAway=false;const BK_KEYS=['settings','history','shots','recent','favs','myRatings'];let bkT=0;function backupSoon(){clearTimeout(bkT);bkT=setTimeout(()=>backupNow(),5000)}
 const LS={get(k,d){try{const v=localStorage.getItem('ph.'+k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem('ph.'+k,JSON.stringify(v))}catch(e){}if(BK_KEYS.includes(k))backupSoon()},del(k){try{localStorage.removeItem('ph.'+k)}catch(e){}}};
 function fetchT(url,opt={},ms=12000){const ac=new AbortController();const t=setTimeout(()=>ac.abort(),ms);return fetch(url,{...opt,signal:ac.signal}).finally(()=>clearTimeout(t))}
 let toastT=null;
@@ -506,7 +506,7 @@ function setCourse(c,silent){C=c;if(!c.sc)setTimeout(()=>loadScorecard(c),400);O
   teeC={};if(c.tees){const tb=S.teeBy||(S.teeBy={});let t=tb[c.key];if(!t||!c.tees[t]){const ks=Object.keys(c.tees),hc=PROF&&PROF.hcp;t=c.tees[S.tee]&&!S.teeBy[c.key]&&c.key==='hlj'?S.tee:(ks[Math.min(ks.length-1,hc==null?1:hc<6?0:hc<16?1:2)]||ks[0]);tb[c.key]=t}S.tee=t;saveS()}
   round=LS.get('round',null);if(round&&(round.course!==c.key||roundStale(round))){const had=archiveRound(round);round=null;if(had&&!silent){toast('Your last round was saved to Past rounds.',null,null,4500);setTimeout(choosePlay,50)}}
   if(!round||round.course!==c.key)newRound(true);else{round.pids=round.pids||round.players.map((_,j)=>j?'l'+j:'me');round.pending=round.pending||[];round.hcps=round.hcps||[]}
-  $('#picker').hidden=true;
+  $('#picker').hidden=true;pickerAway=false;
   if(!silent){hi=Math.min(round.hole||0,c.holes.length-1);drawHole(true)}else{drawHole(false)}
   prefetchElev();loadWx();
   let mk=0;Object.values(OV).forEach(o=>{if(o&&!o.auto&&(o.tee||o.gc)&&!o.updated){o.updated=Date.now();o.dirty=1;mk++}});if(mk)LS.set('over.'+c.key,OV);
@@ -896,7 +896,7 @@ function onFix(p){const c=[p.coords.latitude,p.coords.longitude],a=p.coords.accu
   if(!pickerSorted&&!$('#picker').hidden){pickerSorted=true;renderPicker()}
   if(DEMO){updChips();return}
   if(C&&preview&&dist(c,C.center)<3000){preview=false;toast('Live GPS locked on')}
-  if(C&&!preview&&dist(c,C.center)>8000&&!virt){enterPreview(false);if(!bootPicked&&!roundHas(round)&&$('#modal').hidden){bootPicked=true;choosePlay()}}bootPicked=true;
+  if(C&&!preview&&dist(c,C.center)>8000&&!virt){enterPreview(false);if(!bootPicked&&!roundHas(round)&&!(round&&round.code)&&$('#modal').hidden){bootPicked=true;choosePlay()}}bootPicked=true;
   if(!preview){updPlayerElev();autoHole();autoGreenCapture();captureTee();render()}updChips()}
 function wavg(b){let sw=0,la=0,lo=0;b.forEach(x=>{const w=1/(x.a*x.a);sw+=w;la+=x.c[0]*w;lo+=x.c[1]*w});return [la/sw,lo/sw]}
 let lastAuto=0;function autoHole(){if(!C||editing||Date.now()-lastAuto<20000)return;const P=me.pos;const nx=(hi+1)%C.holes.length;const n=H(nx),cur=H();
@@ -1078,7 +1078,7 @@ const RAT={'3W':1.39,'5W':1.30,'4H':1.22,'5i':1.146,'6i':1.073,'7i':1,'8i':.933,
 function bagFrom(dr,i7){if(!i7)i7=Math.round(dr*.648);return [['Dr',dr],...Object.entries(RAT).map(([k,r])=>[k,Math.round(i7*r)])]}
 async function api(path,b){const opt=b?{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({...b,id:PROF&&PROF.id,token:PROF&&PROF.token})}:{cache:'no-store'};
   const r=await fetchT('/api/'+path,opt,12000);const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Connection problem');return j}
-async function syncProfile(){if(!PROF)return;try{const j=await api('profile',{name:PROF.name,hcp:PROF.hcp,bag:S.clubs});PROF.id=j.id;PROF.token=j.token;if(j.code)PROF.code=j.code;if(j.pinSet!=null)PROF.pinSet=j.pinSet;LS.set('profile',PROF);backupSoon();if(tab==='set'&&$('#pSet'))renderSet();
+async function syncProfile(){if(!PROF)return;try{const j=await api('profile',{name:PROF.name,hcp:PROF.hcp,bag:S.clubs});PROF.id=j.id;PROF.token=j.token;if(j.code)PROF.code=j.code;setTimeout(setupHandoff,0);if(j.pinSet!=null)PROF.pinSet=j.pinSet;LS.set('profile',PROF);backupSoon();if(tab==='set'&&$('#pSet'))renderSet();
     if(round&&round.pids&&round.pids[0]==='me')round.pids[0]=PROF.id;saveRound();pushMap();checkInbox();if(pendingJoin){const c=pendingJoin;pendingJoin=null;joinRound(c)}}catch(e){}}
 function clubYd(k){const c=S.clubs.find(x=>x[0]===k);return c?c[1]:''}
 function openProfile(first){const p=PROF||{name:(S.players[0]&&S.players[0]!=='Me')?S.players[0]:'',hcp:null};const dr0=clubYd('Dr'),i70=clubYd('7i');
@@ -1148,7 +1148,9 @@ function markScore(j,i,noMirror){if(!round||round.demo)return;
 async function ensureServerRound(){if(round.code)return round.code;if(!PROF||!PROF.id||!C)throw new Error('Create your profile first');if(creating)return creating;
   creating=(async()=>{const r0=round;const d=await api('round',{course:C.key,courseName:C.name,meta:{center:C.center,bb:C.bb,ov:manualOV()},tee:S.tee,pars:C.holes.map(h=>h.par)});
     if(round!==r0)return null;const oldP=round.pids.slice();round.code=d.round.code;round.pids[0]=PROF.id;
-    for(let j=1;j<round.players.length;j++){try{const g=await api('round/'+round.code+'/join',{guest:round.players[j],hcp:round.hcps&&round.hcps[j]});round.pids[j]=g.guestId}catch(e){}}
+    const have=new Set((d.players||[]).map(p=>String(p.name).trim().toLowerCase()));if(d.reused){track('round_reuse');toast('You\'re back in your group round '+d.round.code,null,null,4000)}
+    for(let j=1;j<round.players.length;j++){if(d.reused&&have.has(String(round.players[j]).trim().toLowerCase())){const ex=d.players.find(p=>String(p.name).trim().toLowerCase()===String(round.players[j]).trim().toLowerCase());round.pids[j]=ex.player;continue}
+      try{const g=await api('round/'+round.code+'/join',{guest:round.players[j],hcp:round.hcps&&round.hcps[j]});round.pids[j]=g.guestId}catch(e){}}
     round.pending=[];round.players.forEach((nm,j)=>round.scores[j].forEach((v,i)=>{if(v!=null||(j===0&&(round.putts[i]!=null||round.fir[i]))){const it={player:round.pids[j],hole:i+1,strokes:v,updated:Date.now()};if(j===0){it.putts=round.putts[i];it.fir=round.fir[i]}round.pending.push(it)}}));
     if(round.game){let gs=JSON.stringify(round.game);oldP.forEach((o,k)=>{if(o&&round.pids[k]&&o!==round.pids[k])gs=gs.split(JSON.stringify(o)).join(JSON.stringify(round.pids[k]))});round.game=JSON.parse(gs);round.game.updated=Date.now()}
     saveRound();await flush();if(round.game)pushGame();return round.code})().finally(()=>{creating=null});return creating}
@@ -1157,7 +1159,9 @@ async function flush(){if(!round||!round.code||!round.pending||!round.pending.le
   try{const d=await api('round/'+code+'/scores',{items});if(round.code===code){round.pending=round.pending.filter(x=>!items.includes(x));applyServer(d)}}catch(e){}flushing=false}
 let lastSync=0;async function syncRound(force){if(!round||!round.code||document.visibilityState!=='visible')return;
   // solo rounds only push; group rounds poll every 15 s while the app is open
-  if(!force&&(round.pids||[]).filter(x=>x&&!String(x).startsWith('g-')).length<2&&!(round.pending||[]).length)return;if(!force&&Date.now()-lastSync<14000)return;lastSync=Date.now();await flush();try{const d=await api('round/'+round.code);applyServer(d)}catch(e){}}
+  if(!force&&(round.pids||[]).filter(x=>x&&!String(x).startsWith('g-')).length<2&&!(round.pending||[]).length)return;if(!force&&Date.now()-lastSync<14000)return;lastSync=Date.now();await flush();try{const d=await api('round/'+round.code);applyServer(d)}catch(e){
+    /* the round is gone on the server (merged or deleted): keep my scores and reconnect to my live group round, if there is one */
+    if(/No round with that code/.test(e.message||'')&&PROF&&PROF.id&&round&&round.code){const mine=round.scores[0].slice();round.code=null;round.players=[round.players[0]];round.pids=['me'];round.hcps=[(round.hcps||[])[0]];round.scores=[mine];round.pending=[];saveRound();ensureServerRound().then(()=>{render();if(tab==='card')renderCard()}).catch(()=>{})}}}
 setInterval(()=>syncRound(),5000);document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')syncRound(true)});
 function applyServer(d){if(!d||!d.round||!round||d.round.code!==round.code||!C)return;const n=C.holes.length,myId=PROF&&PROF.id;
   const ps=d.players.slice().sort((a,b)=>(b.player===myId)-(a.player===myId));const idx={};ps.forEach((p,j)=>idx[p.player]=j);
@@ -1184,7 +1188,7 @@ async function joinRound(code){code=String(code).toUpperCase().replace(/[^A-Z0-9
     if(!C||C.key!==r.course)throw new Error('Couldn\'t load that course');
     if(meta.ov){let ch=0;Object.entries(meta.ov).forEach(([n,o])=>{if(!OV[n]||OV[n].auto){OV[n]=o;ch++}});if(ch){LS.set('over.'+C.key,OV);hzCache={};autoMap();drawHole(true)}}
     if(r.tee&&C.tees&&C.tees[r.tee]){S.tee=r.tee;saveS();updHeader()}
-    if(!(round&&round.code===code)){newRound(true);round.code=code}applyServer(d);showTab('card');track('join');toast('You\'re in round '+code)}
+    if(!(round&&round.code===code)){newRound(true);round.code=code}applyServer(d);$('#picker').hidden=true;pickerAway=false;showTab('play');hi=Math.min(round.hole||0,C.holes.length-1);drawHole(true);track('join');toast('You\'re in round '+code+' at '+C.name.replace(/ Golf (Course|Club)$/,''),null,null,4000)}
   catch(e){toast(e.message||'Couldn\'t join')}loading(false)}
 
 /* ---------- round history, end of round, GHIN, support ---------- */
@@ -1195,7 +1199,7 @@ const EMPTY_IDLE=30*60000;function anyScores(r){return !!(r&&r.scores&&r.scores.
 function idleFor(){return Date.now()-(LS.get('lastSeen',0)||0)}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='hidden')LS.set('lastSeen',Date.now())});
 function roundStale(r){if(!r)return false;const age=Date.now()-(r.last||r.start||0);const day=new Date(r.start).toDateString()!==new Date().toDateString();return age>10*3600e3||(day&&age>3*3600e3)}
-function archiveRound(r){if(!roundHas(r)||r.demo)return false;try{const pars=r.pars&&r.pars.length?r.pars:[];const s0=r.scores[0];const pl=s0.map((v,i)=>v!=null?i:-1).filter(i=>i>=0);const sc=pl.reduce((a,i)=>a+s0[i],0),pr=pl.reduce((a,i)=>a+(pars[i]||4),0);
+function archiveRound(r){if(r&&r.code&&!r.demo&&PROF&&PROF.id)api('round/'+r.code+'/finish',{}).catch(()=>{});if(!roundHas(r)||r.demo)return false;try{const pars=r.pars&&r.pars.length?r.pars:[];const s0=r.scores[0];const pl=s0.map((v,i)=>v!=null?i:-1).filter(i=>i>=0);const sc=pl.reduce((a,i)=>a+s0[i],0),pr=pl.reduce((a,i)=>a+(pars[i]||4),0);
     track('round_end',{n:r.courseName,tee:r.tee,score:sc,toPar:sc-pr,holes:pl.length,players:r.players.length,putts:pl.reduce((a,i)=>a+(r.putts&&r.putts[i]||0),0),fir:pl.filter(i=>r.fir&&r.fir[i]==='Hit').length,group:r.code?1:0,game:r.game&&r.game.type||null,glances:r.g||0,targets:r.tg||0,mins:Math.round(((r.last||Date.now())-r.start)/60000),scores:s0},r.course)}catch(e){}const c=LS.get('course.'+r.course,null);const h=LS.get('history',[]);
   const rec={id:'r'+(r.start||Date.now()),course:r.course,courseName:r.courseName||(c&&c.name)||'Golf round',pars:(r.pars&&r.pars.length?r.pars:(c?c.holes.map(x=>x.par):[])),tee:r.tee||'',start:r.start,end:r.last||Date.now(),
     players:r.players,hcps:r.hcps||[],pids:r.pids||[],game:r.game||null,scores:r.scores,putts:r.putts,fir:r.fir,code:r.code||null,posted:false};
@@ -1349,6 +1353,7 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 /* ---------- what's new ---------- */
 const CHANGES=[
+ {v:'48',d:'Dec 12, 2026',t:'Group round fixes',i:['One live round per golfer: if you\'re already in a group round at that course, scoring a hole puts you back in it instead of starting a second one','Group rounds are never cleared while you wait to tee off','Joining a round drops you straight onto the course, ready to play','Joined in Safari, then added Pin High to your home screen? The home-screen app now opens signed in and back in your round']},
  {v:'45',d:'Dec 6, 2026',t:'Smarter hole mapping',i:['Each green and tee box can only belong to one hole, so the auto-mapper no longer reuses the same green for several holes','Fixed scorecards that loaded extra blank holes (Carmel North), so tee yardages show up again','On clubs with thin map data, Pin High asks for one tap on each tee instead of guessing wrong']},
  {v:'44',d:'Dec 6, 2026',t:'Clubs with more than one course',i:['Clubs like Carmel Country Club with a North and South course now ask which one you\'re playing, and load the right scorecard, tees and holes for it','Each course keeps its own shared map, so fixes on North never mess up South']},
  {v:'43',d:'Dec 6, 2026',t:'Favorites and course previews',i:['Tap any course to preview it first: yardage and rating/slope for every tee, Pin High golfer star ratings, how often it\'s been played, and your own rounds there. Then tap Play','Star your favorite courses and they sit at the top of the course list','Rate a course after your round, 1 to 5 stars']},
@@ -1483,7 +1488,6 @@ function finishEdit(){const e=editing,h=H(),h0=H0(hi);if(e.gp.length>2&&!e.snapp
 let modalOnClose=null;
 function modal(html,bind,onClose){const m=$('#modal');modalOnClose=onClose||null;m.innerHTML='<div class="mbox">'+html+'</div>';m.hidden=false;m.onclick=e=>{if(e.target===m||e.target.closest('[data-x]'))closeModal()};if(bind)bind(m)}
 function closeModal(){const m=$('#modal');m.hidden=true;m.innerHTML='';if(tab==='card')renderCard();const f=modalOnClose;modalOnClose=null;if(f)f()}
-let pickerAway=false;
 function showTab(t){tab=t;const pk=$('#picker');if(t!=='play'){if(!pk.hidden){pickerAway=true;pk.hidden=true}}else if(pickerAway){pickerAway=false;pk.hidden=false;renderPicker()}$$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));$('#pCard').hidden=t!=='card';$('#pBag').hidden=t!=='bag';$('#pStats').hidden=t!=='stats';if(t==='stats')renderStats();$('#pSet').hidden=t!=='set';
   if(t==='card')renderCard();if(t==='bag')renderBag();if(t==='set')renderSet();if(t==='play'){render();map&&map.invalidateSize()}}
 $$('#tabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
@@ -1611,15 +1615,25 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='47';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
-document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&!DEMO&&!anyScores(round)&&idleFor()>EMPTY_IDLE){LS.del('last');newRound(true);hi=0;round.hole=0;saveRound();choosePlay()}
+const VER='48';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&!DEMO&&!round.code&&!anyScores(round)&&idleFor()>EMPTY_IDLE){LS.del('last');newRound(true);hi=0;round.hole=0;saveRound();choosePlay()}
   else if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
 document.addEventListener('pointerdown',()=>wake(),{once:true});
 window.addEventListener('resize',()=>{map&&map.invalidateSize();render()});
+/* Safari and the home-screen app don't share storage on iPhone. While in Safari we point the app manifest at a start link with a hand-off key,
+   so the home-screen app opens already signed in and back in your round */
+const STANDALONE=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+function setupHandoff(){if(STANDALONE||!PROF||!PROF.id)return;let k=LS.get('hand',null);if(!k||k.length<16){const a=new Uint8Array(20);crypto.getRandomValues(a);k=Array.from(a,b=>'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789'[b%56]).join('').slice(0,20);LS.set('hand',k)}
+  const l=$('#mfLink');if(l)l.href='/api/manifest?h='+k;if(LS.get('handReg',null)!==PROF.id+k)api('handoff',{key:k}).then(()=>LS.set('handReg',PROF.id+k)).catch(()=>{})}
+async function claimHandoff(){const h=new URLSearchParams(location.search).get('h');if(!h)return false;try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}
+  if(!STANDALONE||(PROF&&PROF.id))return false;try{const r=await fetchT('/api/handoff/'+encodeURIComponent(h),{},10000);if(!r.ok)return false;const j=await r.json();if(!j.id)return false;
+    restoreBackup(j);if(j.round)localStorage.setItem('ph.joinNext',JSON.stringify(j.round));track('handoff',{round:j.round?1:0});location.reload();return true}catch(e){return false}}
 function boot(){if(typeof L==='undefined'){document.body.insertAdjacentHTML('beforeend','<div id="picker" style="display:grid;place-items:center"><p>Map library didn\'t load. Check your signal and reload.</p></div>');return}
+  if(new URLSearchParams(location.search).get('h')&&STANDALONE&&!(PROF&&PROF.id)){claimHandoff().then(ok=>{if(!ok)boot2()});return}boot2()}
+function boot2(){claimHandoff();setupHandoff();
   initMap();$('#rbArcs').classList.toggle('on',S.arcs);renderPicker();startGPS();
-  {const r0=LS.get('round',null);if(LS.get('lastSeen',0)&&idleFor()>EMPTY_IDLE&&!anyScores(r0)){LS.del('round');LS.del('last')}}
+  {const r0=LS.get('round',null);if(LS.get('lastSeen',0)&&idleFor()>EMPTY_IDLE&&!anyScores(r0)&&!(r0&&r0.code)){LS.del('round');LS.del('last')}}
   /* one-time cleanup (v45): drop guessed holes and broken scorecards saved for multi-course clubs */
   if((LS.get('fix45',0)|0)<1){try{Object.keys(localStorage).forEach(k=>{if(!k.startsWith('ph.'))return;const kk=k.slice(3);
       if(kk.startsWith('over.osm-w659436484')){const o=LS.get(kk,{});Object.keys(o).forEach(h=>{if(o[h]&&o[h].auto)delete o[h]});LS.set(kk,o)}
@@ -1628,7 +1642,8 @@ function boot(){if(typeof L==='undefined'){document.body.insertAdjacentHTML('bef
   if(c){setCourse(c);const pr=PRESETS.find(p=>p.key===c.key);refreshCourse({key:c.key,name:c.name,center:c.center,bb:c.bb,preset:pr,base:c.base,split:c.split,ogaId:c.ogaId},true)}else $('#picker').hidden=false;
   const rf=new URLSearchParams(location.search).get('ref');if(rf&&!LS.get('ref',null)){LS.set('ref',rf.slice(0,8));try{history.replaceState(null,'',location.pathname+location.hash)}catch(e){}}
   render();updChips();LS.set('lastOpen',Date.now());track('open',{ref:LS.get('ref',null)||undefined,v:VER,sa:matchMedia('(display-mode: standalone)').matches?1:0,w:innerWidth});setTimeout(flushEv,4000);
-  const jm=location.hash.match(/join=([A-Za-z0-9]{4,6})/);if(jm){try{history.replaceState(null,'',location.pathname)}catch(e){}joinRound(jm[1])}
+  const jn=LS.get('joinNext',null);if(jn)LS.del('joinNext');
+  const jm=location.hash.match(/join=([A-Za-z0-9]{4,6})/);if(jm||jn){try{history.replaceState(null,'',location.pathname)}catch(e){}if(jn&&round&&round.code===jn)setTimeout(()=>{$('#picker').hidden=true;pickerAway=false;showTab('play')},300);else joinRound(jm?jm[1]:jn)}
   else if(!PROF)setTimeout(()=>LS.get('intro',0)?openProfile(true):openIntro(true),600);else if(!PROF.id)syncProfile();else setTimeout(()=>{if(!PROF.code)syncProfile();else checkInbox();backupSoon()},2500);
   const sv=LS.get('seenVer',null);if(sv!==VER){LS.set('seenVer',VER);if(sv!==null||LS.get('intro',0))setTimeout(()=>{if($('#modal').hidden&&!(round&&round.demo))toast('Pin High just updated',"What's new",openChanges,8000)},4000)}}
 boot();

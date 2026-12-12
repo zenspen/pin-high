@@ -46,6 +46,10 @@ async function createRound(req, env) {
   const b = await body(req);
   const me = await auth(env, b);
   if (!me) return json({ error: 'Profile required' }, 401);
+  const course = clip(b.course, 80);
+  const open = await env.DB.prepare(`SELECT r.code FROM rounds r JOIN round_players rp ON rp.code = r.code AND rp.player = ?
+    WHERE r.course = ? AND r.status = 'live' AND rp.left_at IS NULL AND r.created > ? ORDER BY r.created DESC LIMIT 1`).bind(me.id, course, Date.now() - 10 * 36e5).first();
+  if (open) { const d = await roundData(env, open.code); d.reused = true; return json(d); }
   let code;
   for (let i = 0; i < 6; i++) { code = newCode(); if (!(await env.DB.prepare('SELECT 1 FROM rounds WHERE code = ?').bind(code).first())) break; }
   const now = Date.now();
@@ -69,6 +73,8 @@ async function join(req, env, code) {
     const d = await roundData(env, code); d.guestId = gid; return json(d);
   }
   await env.DB.prepare('INSERT OR IGNORE INTO round_players (code, player, name, hcp, guest, joined) VALUES (?, ?, ?, ?, 0, ?)').bind(code, me.id, me.name, me.hcp, now).run();
+  await env.DB.prepare('UPDATE round_players SET left_at = NULL WHERE code = ? AND player = ?').bind(code, me.id).run();
+  await env.DB.prepare("UPDATE rounds SET status = 'live' WHERE code = ?").bind(code).run();
   return json(await roundData(env, code));
 }
 
@@ -109,7 +115,9 @@ async function finish(req, env, code) {
   const b = await body(req);
   const me = await auth(env, b);
   if (!me || !(await member(env, code, me.id))) return json({ error: 'Not in this round' }, 403);
-  await env.DB.prepare("UPDATE rounds SET status = 'done' WHERE code = ?").bind(code).run();
+  await env.DB.prepare('UPDATE round_players SET left_at = ? WHERE code = ? AND player = ?').bind(Date.now(), code, me.id).run();
+  const still = await env.DB.prepare("SELECT count(*) AS n FROM round_players WHERE code = ? AND left_at IS NULL AND player NOT LIKE 'g-%'").bind(code).first();
+  if (!still.n) await env.DB.prepare("UPDATE rounds SET status = 'done' WHERE code = ?").bind(code).run();
   return json({ ok: true });
 }
 
@@ -234,7 +242,7 @@ async function putOSM(req, env, key) {
 }
 
 // ---- Usage analytics: phones batch small events; the owner reads them in the admin dashboard ----
-const EV_KINDS = new Set(['open', 'signup', 'course', 'round_start', 'round_end', 'glance', 'shot', 'invite', 'join', 'map_edit', 'map_reset', 'feedback', 'tip', 'ghin', 'share', 'north', 'pin', 'radio', 'editor', 'demo', 'demo_exit', 'demo_skip_tour', 'signin', 'pin_set', 'whatsnew', 'community', 'game_set', 'wolf_pick', 'scorecard', 'preview', 'fav', 'rate', 'plan']);
+const EV_KINDS = new Set(['open', 'signup', 'course', 'round_start', 'round_end', 'glance', 'shot', 'invite', 'join', 'map_edit', 'map_reset', 'feedback', 'tip', 'ghin', 'share', 'north', 'pin', 'radio', 'editor', 'demo', 'demo_exit', 'demo_skip_tour', 'signin', 'pin_set', 'whatsnew', 'community', 'game_set', 'wolf_pick', 'scorecard', 'preview', 'fav', 'rate', 'plan', 'handoff', 'round_reuse']);
 async function postEvents(req, env) {
   let b = await body(req); if (!b) { try { b = JSON.parse(await req.text()); } catch { } }
   if (!b || !Array.isArray(b.ev)) return json({ error: 'Bad request' }, 400);
@@ -312,6 +320,30 @@ async function rateCourse(req, env, key) {
   const me = await auth(env, b); const rater = me ? me.id : (b.dev ? 'd:' + clip(b.dev, 40) : null); if (!rater) return json({ error: 'Who is rating?' }, 400);
   await env.DB.prepare('INSERT INTO course_ratings (course, rater, stars, updated) VALUES (?, ?, ?, ?) ON CONFLICT(course, rater) DO UPDATE SET stars = excluded.stars, updated = excluded.updated').bind(key, rater, stars, Date.now()).run();
   return courseInfo(env, key);
+}
+
+// ---- Safari -> home screen: the home-screen app starts at a link that carries a one-device hand-off key ----
+const MANIFEST = { name: 'Pin High', short_name: 'Pin High', display: 'standalone', background_color: '#0a130e', theme_color: '#0a130e',
+  icons: [{ src: '/icon-192.png', sizes: '192x192', type: 'image/png' }, { src: '/icon-512.png', sizes: '512x512', type: 'image/png' }, { src: '/icon-1024.png', sizes: '1024x1024', type: 'image/png' }, { src: '/icon.svg', sizes: 'any', type: 'image/svg+xml' }] };
+function manifest(url) {
+  const h = (url.searchParams.get('h') || '').replace(/[^A-Za-z0-9]/g, '').slice(0, 24);
+  return new Response(JSON.stringify({ ...MANIFEST, start_url: h ? '/?h=' + h : '/' }), { headers: { 'content-type': 'application/manifest+json', 'cache-control': 'no-store' } });
+}
+async function putHandoff(req, env) {
+  const b = await body(req); const me = await auth(env, b); if (!me) return json({ error: 'Profile required' }, 401);
+  const key = String(b.key || '').replace(/[^A-Za-z0-9]/g, ''); if (key.length < 16 || key.length > 24) return json({ error: 'Bad key' }, 400);
+  await env.DB.prepare('INSERT INTO handoffs (key, profile, created) VALUES (?, ?, ?) ON CONFLICT(key) DO UPDATE SET profile = excluded.profile, created = excluded.created WHERE handoffs.profile = excluded.profile').bind(key, me.id, Date.now()).run();
+  return json({ ok: true });
+}
+async function getHandoff(env, key) {
+  key = String(key || '').replace(/[^A-Za-z0-9]/g, '');
+  const h = await env.DB.prepare('SELECT profile, created FROM handoffs WHERE key = ?').bind(key).first();
+  if (!h || Date.now() - h.created > 120 * 864e5) return json({ error: 'Expired' }, 404);
+  const p = await env.DB.prepare('SELECT id, token, name, hcp, bag, code, pin, backup FROM profiles WHERE id = ?').bind(h.profile).first(); if (!p) return json({ error: 'Gone' }, 404);
+  await env.DB.prepare('UPDATE handoffs SET used = ? WHERE key = ?').bind(Date.now(), key).run();
+  const live = await env.DB.prepare(`SELECT r.code FROM rounds r JOIN round_players rp ON rp.code = r.code AND rp.player = ? WHERE r.status = 'live' AND rp.left_at IS NULL AND r.created > ? ORDER BY r.created DESC LIMIT 1`).bind(p.id, Date.now() - 10 * 36e5).first();
+  let backup = null, bag = null; try { backup = p.backup ? JSON.parse(p.backup) : null; } catch { } try { bag = p.bag ? JSON.parse(p.bag) : null; } catch { }
+  return json({ id: p.id, token: p.token, name: p.name, hcp: p.hcp, code: p.code, pinSet: !!p.pin, bag, backup, round: live ? live.code : null });
 }
 
 // ---- Community: Charlotte-wide numbers only, no names, nothing to moderate ----
@@ -474,6 +506,9 @@ export default {
         if (p === '/api/profile/backup' && m === 'POST') return await saveBackup(req, env);
         if (p === '/api/signin' && m === 'POST') return await signIn(req, env);
         if (p === '/api/community' && m === 'GET') return await community(env, url);
+        if (p === '/api/manifest' && m === 'GET') return manifest(url);
+        if (p === '/api/handoff' && m === 'POST') return await putHandoff(req, env);
+        if ((x = p.match(/^\/api\/handoff\/([A-Za-z0-9]{16,24})$/)) && m === 'GET') return await getHandoff(env, x[1]);
         if (p === '/api/scorecard' && (m === 'GET' || m === 'POST')) return await scorecard(req, env, url);
         if (p === '/api/admin' && m === 'POST') return await adminSummary(req, env);
         if (p === '/api/feedback' && m === 'POST') return await postFeedback(req, env);
