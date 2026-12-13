@@ -266,7 +266,7 @@ textarea{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rgba(2
 .rpc small{display:block;color:var(--mute);font-size:12.5px;margin-top:1px}
 .rpi{width:34px;height:34px;border-radius:50%;background:var(--flag);color:#141a0e;display:grid;place-items:center;font-size:13px;font-weight:800;flex:none}
 #demoBar{position:fixed;z-index:520;left:12px;right:72px;top:calc(var(--st) + 66px);display:flex;align-items:center;gap:10px;background:#ffd21f;color:#141a0e;border-radius:14px;padding:8px 8px 8px 12px;font-size:13.5px;box-shadow:0 6px 18px rgba(0,0,0,.3)}
-#demoBar span{flex:1}#demoBar button{background:#141a0e;color:#ffd21f;border-radius:10px;padding:7px 10px;font-weight:700;font-size:13px;white-space:nowrap}
+#demoBar span{flex:1;min-width:0}#demoBar .dx{background:none;color:#141a0e;font-size:17px;padding:4px 6px}#demoBar button{background:#141a0e;color:#ffd21f;border-radius:10px;padding:7px 10px;font-weight:700;font-size:13px;white-space:nowrap}
 #coach{position:fixed;z-index:1180;width:min(300px,calc(100vw - 32px));background:#f5f8f3;color:#0a130e;border-radius:16px;padding:14px 14px 10px;box-shadow:0 12px 34px rgba(0,0,0,.45);transition:top .25s,left .25s}
 #coach p{margin:0 0 10px;font:600 15px/1.4 Inter,sans-serif}
 #coach .cbtn{display:flex;justify-content:space-between;align-items:center}
@@ -325,7 +325,7 @@ textarea{font:16px Inter,system-ui,sans-serif;color:var(--ink);background:rgba(2
   <button class="rb" id="rbEdit" aria-label="Map this hole"><svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg></button>
 </div>
 <div id="banner" hidden></div>
-<div id="demoBar" hidden><span><b>Demo hole</b> · nothing is saved</span><button id="demoExit">Pick my course</button></div>
+<div id="demoBar" hidden><span><b>Demo hole</b> · nothing is saved</span><button id="demoExit">Pick my course</button><button id="demoX" class="dx" aria-label="Exit demo">✕</button></div>
 <div id="coach" hidden><p id="coachTxt"></p><div class="cbtn"><button id="coachSkip">Skip tour</button><button id="coachNext" class="go">Next</button></div></div>
 
 <section id="card"><div class="cardIn" id="cardIn"></div></section>
@@ -1405,7 +1405,9 @@ async function startDemo(){const pr=PRESETS.find(p=>p.key===DEMO_COURSE);if(!pr)
 function alongLine(line,f){let tot=0;for(let i=1;i<line.length;i++)tot+=dist(line[i-1],line[i]);let want=tot*f;for(let i=1;i<line.length;i++){const d=dist(line[i-1],line[i]);if(want<=d)return dest(line[i-1],bearing(line[i-1],line[i]),want);want-=d}return line[line.length-1]}
 function demoWalk(){if(!DEMO||dragging||glanceOn||!C)return;const h=H(),G=pinOf(h)||h.gc;if(!G||!virt)return;const d=dist(virt,G);if(d<25)return;virt=dest(virt,bearing(virt,G),Math.min(7,d-25));updPlayerElev();render()}
 function stopDemo(){if(!DEMO)return;clearInterval(DEMO.walk);DEMO=null;coachEnd();$('#demoBar').hidden=true;round=null;LS.del('round');LS.del('last');preview=false;virt=null;target=null}
-$('#demoExit').onclick=()=>{track('demo_exit');stopDemo();choosePlay()};
+$('#demoExit').onclick=()=>{track('demo_exit');stopDemo();choosePlay()};$('#demoX').onclick=()=>{track('demo_exit',{x:1});stopDemo();choosePlay()};
+/* leaving the Play tab pauses the tour; coming back picks it up where it left off */
+function demoTab(t){if(!DEMO)return;$('#demoBar').hidden=t!=='play';if(t!=='play'){if(DEMO.step>=0){const st=COACH[DEMO.step];DEMO.paused=st&&st.sel==='[data-tab="card"]'&&t==='card'?DEMO.step+1:DEMO.step;coachEnd()}}else if(DEMO.paused!=null){const n=DEMO.paused;DEMO.paused=null;setTimeout(()=>{if(DEMO&&tab==='play')coachGo(n)},400)}}
 const COACH=[
   {sel:'#cardIn .fcb',t:'Live yardages to the front, middle and back of the green. Your dot is walking up the fairway, so watch them count down.'},
   {sel:'#cardIn .plays',t:'"Plays like" adds the real elevation, live wind and temperature, then picks your club from your bag.'},
@@ -1417,7 +1419,7 @@ const COACH=[
   {sel:'#holeBtn',t:'Tap the hole to jump to any hole, switch tees or change courses.'},
   {sel:'[data-tab="card"]',t:'Playing with friends? Invite them from the Scorecard. Everyone shares one live card, and you can play skins, Nassau, wolf, scramble and more.'},
   {sel:'#demoExit',t:'That\'s the tour. When you\'re at a course, tap here, search for it, star it as a favorite and you\'re playing.',last:1}];
-function coachGo(i){if(!DEMO)return;DEMO.step=i;const st=COACH[i];if(!st){coachEnd();return}const el=$(st.sel);if(!el){coachGo(i+1);return}
+function coachGo(i){if(!DEMO)return;if(tab!=='play'){DEMO.paused=i;return}DEMO.step=i;const st=COACH[i];if(!st){coachEnd();return}const el=$(st.sel);if(!el){coachGo(i+1);return}
   let ring=$('#cring');if(!ring){ring=document.createElement('div');ring.id='cring';ring.className='ring';document.body.appendChild(ring)}
   const r=el.getBoundingClientRect(),box=st.center?{left:innerWidth*.2,top:innerHeight*.32,width:innerWidth*.6,height:innerHeight*.22}:{left:r.left-6,top:r.top-6,width:r.width+12,height:r.height+12};
   Object.assign(ring.style,{left:box.left+'px',top:box.top+'px',width:box.width+'px',height:box.height+'px'});ring.hidden=false;
@@ -1434,6 +1436,7 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 /* ---------- what's new ---------- */
 const CHANGES=[
+ {v:'55',d:'Dec 13, 2026',t:'Demo fixes',i:['Leaving the Play page pauses the demo tour, and it picks up where you left off when you come back','New ✕ on the yellow demo bar to exit the demo any time']},
  {v:'54',d:'Dec 12, 2026',t:'Fresh demo tour',i:['The demo hole now shows off trackpad aiming, Plan, Glance scoring, the swipe-down card, changing courses and group games']},
  {v:'53',d:'Dec 12, 2026',t:'Scores land on the right hole',i:['Walked to the next tee before entering your score? Scoring now goes to the hole you just finished (it says HOLE 16 in yellow). Keep tapping + or − to fix it; a few seconds after your last tap, scoring moves to the hole you are on','Fixed a bug where editing one hole on the Scorecard could change other holes you had opened earlier']},
  {v:'52',d:'Dec 12, 2026',t:'Score from glance, your way',i:['Scoring is back on glance. Pick a style in Setup → Display: big − / + buttons, a row of numbers, the thumb dial, or off','Aim like a trackpad: hold anywhere on the map and drag, and the target moves with your finger without being under it']},
@@ -1574,7 +1577,7 @@ function finishEdit(){const e=editing,h=H(),h0=H0(hi);if(e.gp.length>2&&!e.snapp
 let modalOnClose=null;
 function modal(html,bind,onClose){/* a fresh pop-up every time, so tap handlers from earlier pop-ups can never fire again */const old=$('#modal'),m=old.cloneNode(false);old.replaceWith(m);modalOnClose=onClose||null;m.innerHTML='<div class="mbox">'+html+'</div>';m.hidden=false;m.onclick=e=>{if(e.target===m||e.target.closest('[data-x]'))closeModal()};if(bind)bind(m)}
 function closeModal(){const m=$('#modal');m.hidden=true;m.innerHTML='';if(tab==='card')renderCard();const f=modalOnClose;modalOnClose=null;if(f)f()}
-function showTab(t){tab=t;const pk=$('#picker');if(t!=='play'){if(!pk.hidden){pickerAway=true;pk.hidden=true}}else if(pickerAway){pickerAway=false;pk.hidden=false;renderPicker()}$$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));$('#pCard').hidden=t!=='card';$('#pBag').hidden=t!=='bag';$('#pStats').hidden=t!=='stats';if(t==='stats')renderStats();$('#pSet').hidden=t!=='set';
+function showTab(t){tab=t;demoTab(t);const pk=$('#picker');if(t!=='play'){if(!pk.hidden){pickerAway=true;pk.hidden=true}}else if(pickerAway){pickerAway=false;pk.hidden=false;renderPicker()}$$('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.tab===t));$('#pCard').hidden=t!=='card';$('#pBag').hidden=t!=='bag';$('#pStats').hidden=t!=='stats';if(t==='stats')renderStats();$('#pSet').hidden=t!=='set';
   if(t==='card')renderCard();if(t==='bag')renderBag();if(t==='set')renderSet();if(t==='play'){render();map&&map.invalidateSize()}}
 $$('#tabs button').forEach(b=>b.onclick=()=>showTab(b.dataset.tab));
 document.addEventListener('click',e=>{const a=e.target.closest('a[href*="venmo.com"]');if(a)track('tip')});
@@ -1701,7 +1704,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='54';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='55';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&!DEMO&&!round.code&&!anyScores(round)&&idleFor()>EMPTY_IDLE){LS.del('last');newRound(true);hi=0;round.hole=0;saveRound();choosePlay()}
   else if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
