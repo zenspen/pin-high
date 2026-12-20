@@ -646,14 +646,31 @@ function pos(){return preview?virt:me.pos}
 const ek=p=>p[0].toFixed(5)+','+p[1].toFixed(5);
 async function epqs(p){const r=await fetchT(`https://epqs.nationalmap.gov/v1/json?x=${p[1]}&y=${p[0]}&wkid=4326&units=Feet&includeDate=false`,{},7000);const j=await r.json();const v=parseFloat(j.value);if(!isFinite(v)||v<-500)throw new Error('no data');return v}
 async function omElev(pts){const r=await fetchT(`https://api.open-meteo.com/v1/elevation?latitude=${pts.map(p=>p[0].toFixed(5)).join(',')}&longitude=${pts.map(p=>p[1].toFixed(5)).join(',')}`,{},8000);const j=await r.json();return (j.elevation||[]).map(m=>m*3.28084)}
-async function elevOf(p,precise=true){const k=ek(p),c=elevC[k];if(c&&(c.s==='L'||!precise))return c.v;
-  try{const v=await epqs(p);elevC[k]={v,s:'L'};return v}catch(e){if(c)return c.v;try{const [v]=await omElev([p]);if(isFinite(v)){elevC[k]={v,s:'M'};return v}}catch(e2){}}return null}
+/* terrain tiles: worldwide ~30 m terrain (finer where better surveys exist), read straight from map tiles and blended between pixels,
+   so nearby points compare smoothly. US courses still prefer USGS (lidar where it exists). */
+const TZ=15,tileC={};
+function tileData(x,y){const k=x+'/'+y;if(!tileC[k])tileC[k]=(async()=>{const r=await fetchT(`https://s3.amazonaws.com/elevation-tiles-prod/terrarium/${TZ}/${x}/${y}.png`,{},9000);if(!r.ok)throw new Error('tile '+r.status);
+    const bl=await r.blob();let img;try{img=await createImageBitmap(bl,{colorSpaceConversion:'none',premultiplyAlpha:'none'})}catch(e){img=await createImageBitmap(bl)}
+    const cv=document.createElement('canvas');cv.width=cv.height=256;const g=cv.getContext('2d',{willReadFrequently:true});g.drawImage(img,0,0);return g.getImageData(0,0,256,256).data})().catch(e=>{delete tileC[k];throw e});return tileC[k]}
+async function tElev(p){const n=2**TZ*256,la=p[0]*D2R;const fx=(p[1]+180)/360*n-.5,fy=(1-Math.log(Math.tan(la)+1/Math.cos(la))/Math.PI)/2*n-.5;
+  const x0=Math.floor(fx),y0=Math.floor(fy),tx=fx-x0,ty=fy-y0;
+  const px=async(X,Y)=>{const d=await tileData(Math.floor(X/256),Math.floor(Y/256));const i=(((Y%256)+256)%256*256+((X%256)+256)%256)*4;return d[i]*256+d[i+1]+d[i+2]/256-32768};
+  const [a,b,c,d]=await Promise.all([px(x0,y0),px(x0+1,y0),px(x0,y0+1),px(x0+1,y0+1)]);const v=(a*(1-tx)+b*tx)*(1-ty)+(c*(1-tx)+d*tx)*ty;
+  if(!isFinite(v)||v<-450||v>9000)throw new Error('no terrain');return v*3.28084}
+const inUS=p=>(p[0]>24.4&&p[0]<49.5&&p[1]>-125&&p[1]<-66.8)||(p[0]>51&&p[0]<72&&p[1]<-129)||(p[0]>18.8&&p[0]<22.4&&p[1]>-160.6&&p[1]<-154.7);
+let noEPQS=false;const ERANK={L:3,T:2,M:1};
+const bestSrc=p=>inUS(p)&&!noEPQS?'L':'T';
+async function elevOf(p,precise=true){const k=ek(p),c=elevC[k];if(c&&(!precise||ERANK[c.s]>=ERANK[bestSrc(p)]))return c.v;
+  if(bestSrc(p)==='L'){try{const v=await epqs(p);elevC[k]={v,s:'L'};return v}catch(e){}}
+  try{const v=await tElev(p);elevC[k]={v,s:'T'};return v}catch(e){}
+  if(c)return c.v;try{const [v]=await omElev([p]);if(isFinite(v)){elevC[k]={v,s:'M'};return v}}catch(e2){}return null}
 const eAt=p=>{if(!p)return null;const c=elevC[ek(p)];return c?c.v:null};
 const eSrc=p=>{const c=p&&elevC[ek(p)];return c?c.s:null};
 let saveElT=null;const saveElev=()=>{clearTimeout(saveElT);saveElT=setTimeout(()=>{const ks=Object.keys(elevC);if(ks.length>800)ks.slice(0,ks.length-800).forEach(k=>delete elevC[k]);LS.set('elev',elevC)},2000)};
 async function prefetchElev(){if(!C)return;const pts=[];C.holes.forEach((b,i)=>{const h=H(i);if(h.gc)pts.push(h.gc);if(h.tee)pts.push(h.tee)});
   const miss=pts.filter(p=>!elevC[ek(p)]);
   for(let i=0;i<miss.length;i+=90){try{const v=await omElev(miss.slice(i,i+90));v.forEach((x,j)=>{const k=ek(miss[i+j]);if(isFinite(x)&&!elevC[k])elevC[k]={v:x,s:'M'}})}catch(e){}}
+  if(C.center&&!inUS(C.center)){await Promise.all(pts.filter(p=>{const c=elevC[ek(p)];return !c||ERANK[c.s]<2}).map(p=>tElev(p).then(v=>{elevC[ek(p)]={v,s:'T'}}).catch(()=>{})));saveElev();render();return}
   render();const order=[];for(let k=0;k<C.holes.length;k++){const h=H((hi+k)%C.holes.length);if(h.gc)order.push(h.gc);if(h.tee)order.push(h.tee)}
   const q=order.filter(p=>{const c=elevC[ek(p)];return !c||c.s!=='L'});let idx=0;
   const worker=async()=>{while(idx<q.length){const p=q[idx++];try{const v=await epqs(p);elevC[ek(p)]={v,s:'L'};if(H().gc&&ek(H().gc)===ek(p))render()}catch(e){}}};
@@ -808,6 +825,9 @@ function openPlan(){const h=H(),P=pos(),G=pinOf(h)||h.gc;if(!P||!G){toast('Need 
 function applyPlan(h,P,G,p){if(p.kind==='green'||!p.legs.length){target=null;PLAN=null;render();toast('Go for it: '+(p.ap&&p.ap.c?p.ap.c[0]:''));return}
   const path=pathAhead(h,P,G);target=alongPath(path,p.legs[0].y/YD);PLAN={hole:hi,t:target.slice(),p};elevOf(target).then(()=>render());render();if(map)frame(true)}
 function planRest(h){if(!PLAN||PLAN.hole!==hi||!target||dist(target,PLAN.t)>3)return null;const p=PLAN.p;const rest=p.legs.slice(1).map(l=>`${l.c[0]} ${Math.round(l.y*(S.units==='yd'?1:1/YD))}`);if(p.ap&&p.ap.c)rest.push(`${p.ap.c[0]} ${Math.round(p.leave*(S.units==='yd'?1:1/YD))} in`);return rest}
+function elevNote(a,b,src){if(a==null||b==null)return `<span class="enote">${elevTried?'no elevation data here':'elevation loading…'}</span>`;
+  const ft=Math.round(b-a);return `${Math.abs(ft)<2?'<span>level · 0 ft</span>':''}<span class="enote">${src==='L'?'USGS elevation':src==='T'?'terrain model ±5 ft':'rough 90 m model'}</span>`}
+let elevTried=false;setTimeout(()=>elevTried=true,20000);
 function adjChips(pl){return pl.parts.map(p=>{const v=(p.a>=0?'+':'')+Math.round(p.a*(S.units==='yd'?1:1/YD));
   if(p.k==='e')return `<span>${p.ft>=0?'▲':'▼'} ${Math.abs(Math.round(p.ft))} ft <b>${v}</b></span>`;
   if(p.k==='w'){const hw=Math.round(Math.abs(p.head));const dir=p.head>=0?'into':'down';const cr=Math.round(Math.abs(p.cross));const aim=Math.round(p.aim);return `<span>${hw?hw+' mph '+dir:'cross'} <b>${v}</b></span>`+(cr>=3&&aim>=2?`<span>${p.cross>0?'R→L':'L→R'} ${cr} mph · aim <b>${aim} ${p.cross>0?'R':'L'}</b></span>`:'')}
@@ -827,7 +847,7 @@ function drawCard(){const el=$('#cardIn');if(!C){el.innerHTML='<div class="empty
     if(S.cardMin){const tp=target?playsLike(dist(P,target),P,target,eP,eAt(target)):null,cc=target?clubFor(tp.plays):cl;
       html=`<div class="grab" data-a="cardmax" aria-label="Show more"></div><div class="mini" data-a="glance"><div><small>Front</small><b>${est?'≈':''}${fmt(fb[0])}</b></div><div class="mm"><small>${pinOf(h)?'Pin':'Middle'}</small><b>${fmt(dC)}</b></div><div><small>Back</small><b>${est?'≈':''}${fmt(fb[1])}</b></div><div class="mp"><small>${target?'Target':'Plays'}</small><b>${target?fmt(dist(P,target)):Math.round(pY)}</b>${cc&&dC>20?`<span class="club">${esc(cc[0])}</span>`:''}</div></div>`}
     else html=`<div class="grab" data-a="cardmin" aria-label="Show less"></div><div class="fcb"><div><small>Front</small><span class="num side ${est?'est':''}">${est?'≈':''}${fmt(fb[0])}</span></div><div data-a="glance"><small>${pinOf(h)?'Pin':'Middle'} · tap for glance</small><span class="num mid">${fmt(dC)}</span></div><div><small>Back</small><span class="num side ${est?'est':''}">${est?'≈':''}${fmt(fb[1])}</span></div></div>
-      ${target?tgtTxt:`<div class="plays"><span class="pl">Plays like<b>${Math.round(pY)}</b></span>${cl&&dC>20?`<span class="club">${esc(cl[0])}</span>`:''}${dC*YD>150&&h.par>3&&!DEMO?'<button class="planb" data-a="plan">Plan</button>':''}</div><div class="adj">${adjChips(pl)}${src==='M'?'<span>elev ≈ 30 m model</span>':''}${OV[h.n]&&OV[h.n].auto?'<span>auto-mapped · pencil to fix</span>':''}${(eP==null&&S.useElev)?'<span>elevation loading</span>':''}</div>`}
+      ${target?tgtTxt:`<div class="plays"><span class="pl">Plays like<b>${Math.round(pY)}</b></span>${cl&&dC>20?`<span class="club">${esc(cl[0])}</span>`:''}${dC*YD>150&&h.par>3&&!DEMO?'<button class="planb" data-a="plan">Plan</button>':''}</div><div class="adj">${adjChips(pl)}${S.useElev?elevNote(eP,eAt(h.gc),src):''}${OV[h.n]&&OV[h.n].auto?'<span>auto-mapped · pencil to fix</span>':''}</div>`}
       ${hz&&!target?`<div class="hz">${hz}</div>`:''}
       ${gameStrip(h)}<div class="acts"><button class="btn" data-a="shot">${startOf(h)?'Mark ball · '+fmt(dist(startOf(h),P))+'':'Track shot'}</button>${stepper(h)}</div>`}
   if(glanceOn)drawGlance();
@@ -1439,6 +1459,7 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 /* ---------- what's new ---------- */
 const CHANGES=[
+ {v:'58',d:'Dec 20, 2026',t:'Real elevation everywhere',i:['Outside the US, plays-like elevation now uses a much finer terrain model, so uphill and downhill shots read right on mountain and cliff courses','The card always tells you where elevation stands: the uphill or downhill feet, "level", or that it is still loading']},
  {v:'57',d:'Dec 20, 2026',t:'Faster hole mapping',i:['Mapping a hole on satellite now opens right at the last green, since the next tee is usually beside it, instead of jumping to where you are standing','After you save a hole, one tap moves on to map the next one']},
  {v:'56',d:'Dec 20, 2026',t:'Scorecards show up sooner',i:['If a course had no scorecard when you first opened it and one gets added later, the app now picks it up the next time you open the course']},
  {v:'55',d:'Dec 13, 2026',t:'Demo fixes',i:['Leaving the Play page pauses the demo tour, and it picks up where you left off when you come back','New ✕ on the yellow demo bar to exit the demo any time']},
@@ -1710,7 +1731,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='57';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='58';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&!DEMO&&!round.code&&!anyScores(round)&&idleFor()>EMPTY_IDLE){LS.del('last');newRound(true);hi=0;round.hole=0;saveRound();choosePlay()}
   else if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
