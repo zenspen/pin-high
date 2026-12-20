@@ -702,7 +702,10 @@ function setHeading(h){viewH=h;if(!hasRot){viewH=0;return}
   if(!rotSign&&Math.abs(Math.sin(h*D2R))>.3){map.setBearing(h);const c=map.getCenter(),q=dest([c.lat,c.lng],h,200);const a=map.latLngToContainerPoint(c),b=map.latLngToContainerPoint(q);rotSign=(b.y<a.y&&Math.abs(b.x-a.x)<Math.abs(b.y-a.y))?1:-1}
   map.setBearing((rotSign||1)*h)}
 const icon=(cls,html='')=>L.divIcon({className:cls,html:'<span>'+html+'</span>',iconSize:[0,0]});
-function frame(anim=true){const h=H();if(!h.gc){map.setView(h.tee||C.center,h.tee?18:15.5,{animate:anim});return}
+function mapSeed(){const n=C.holes.length,pv=H((hi-1+n)%n),nx=H((hi+1)%n),P=pos();
+  if(pv&&pv.gc)return{p:pv.gc,z:17.3};if(nx&&nx.tee)return{p:nx.tee,z:16.8};
+  if(P&&C.bb&&P[0]>C.bb[0]-.003&&P[0]<C.bb[2]+.003&&P[1]>C.bb[1]-.003&&P[1]<C.bb[3]+.003)return{p:P,z:17};return{p:C.center,z:15.5}}
+function frame(anim=true){const h=H();if(!h.gc){const sd=mapSeed();map.setView(h.tee||sd.p,h.tee?18:sd.z,{animate:anim});return}
   const P=pos();let from=h.tee||P||C.center;
   if(P){const dG=dist(P,h.gc),L0=h.line?lineLen(h.line):dist(from,h.gc);if(dG<L0+60)from=P}
   const to=pinOf(h)||h.gc;let hd=bearing(from,to);
@@ -1436,6 +1439,7 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 /* ---------- what's new ---------- */
 const CHANGES=[
+ {v:'57',d:'Dec 20, 2026',t:'Faster hole mapping',i:['Mapping a hole on satellite now opens right at the last green, since the next tee is usually beside it, instead of jumping to where you are standing','After you save a hole, one tap moves on to map the next one']},
  {v:'56',d:'Dec 20, 2026',t:'Scorecards show up sooner',i:['If a course had no scorecard when you first opened it and one gets added later, the app now picks it up the next time you open the course']},
  {v:'55',d:'Dec 13, 2026',t:'Demo fixes',i:['Leaving the Play page pauses the demo tour, and it picks up where you left off when you come back','New ✕ on the yellow demo bar to exit the demo any time']},
  {v:'54',d:'Dec 12, 2026',t:'Fresh demo tour',i:['The demo hole now shows off trackpad aiming, Plan, Glance scoring, the swipe-down card, changing courses and group games']},
@@ -1554,7 +1558,7 @@ function renderSet(){const p=$('#pSet');const tg=(k,lab,sub)=>`<div class="row">
   const cm=$('#clrM');if(cm)cm.onclick=()=>{OV={};LS.del('over.'+C.key);hzCache={};autoMap();pullMap(true);drawHole(true);renderSet()}}
 
 /* ---------- hole mapping (edit mode) ---------- */
-function startEdit(opt={}){if(!C)return;showTab('play');const h=H();editing={step:opt.only==='green'?'green':'tee',only:opt.only||null,tee:opt.only==='green'?(h.tee||null):null,gc:null,gp:[]};pinMode=false;$('#rbPin').classList.remove('on');drawHole(false);if(!opt.only)map.setView(h.tee||h.gc||pos()||C.center,h.tee||h.gc?17.5:16.5);if(editing.tee)drawEdit();editBanner()}
+function startEdit(opt={}){if(!C)return;showTab('play');const h=H();editing={step:opt.only==='green'?'green':'tee',only:opt.only||null,tee:opt.only==='green'?(h.tee||null):null,gc:null,gp:[]};pinMode=false;$('#rbPin').classList.remove('on');drawHole(false);if(!opt.only){const sd=mapSeed();map.setView(h.tee||h.gc||sd.p,h.tee||h.gc?17.5:sd.z)}if(editing.tee)drawEdit();editBanner()}
 function editBanner(){const b=$('#banner');b.hidden=false;const h=H();const e=editing;
   const msg=e.step==='tee'?`Hole ${h.n}: tap the tee box`:e.step==='green'?`Now tap the middle of the green${C.greens.length?' (outlined greens snap)':''}`:`Trace the green edge: tap ${e.gp.length?'more points':'around its outline'}`;
   b.innerHTML=`<span class="grow">${msg}</span>${e.step!=='edge'?'<button class="bt" data-e="gps">Use my GPS</button>':`<button class="bt" data-e="undo">Undo</button><button class="bt" data-e="skip">${e.gp.length>2?'Done':'Skip'}</button>`}${e.step==='tee'&&h.tee?'<button class="bt" data-e="keep">Keep tee</button>':''}${OV[h.n]&&!OV[h.n].auto?'<button class="bt" data-e="reset">Reset to auto</button>':''}<button class="bt" data-e="x">Cancel</button>`;
@@ -1572,7 +1576,8 @@ function editClick(p){const e=editing;
   e.gp.push(p);drawEdit();editBanner()}
 function drawEdit(){gDyn.clearLayers();const e=editing;if(e.tee)L.circleMarker(e.tee,{radius:7,color:'#fff',fillColor:'#2a6',fillOpacity:1,weight:2}).addTo(gDyn);if(e.gc)L.marker(e.gc,{icon:icon('gd')}).addTo(gDyn);if(e.gp.length)L.polygon(e.gp.length>2?smooth(ringOrder(e.gp)):e.gp,{color:'#ffd21f',weight:2,fillOpacity:.15}).addTo(gDyn);e.gp.forEach(p=>L.marker(p,{icon:icon('vx')}).addTo(gDyn))}
 function finishEdit(){const e=editing,h=H(),h0=H0(hi);if(e.gp.length>2&&!e.snapped)e.gp=ringOrder(e.gp);const o={tee:e.tee||h.tee};if(e.only==='green')o.tf=1;if(e.gc){o.gc=e.gp.length>2?centroid(e.gp):e.gc;o.gp=e.gp.length>2?e.gp:null}else if(h0.gc){o.gc=h0.gc;o.gp=h0.gp}
-  OV[h.n]=o;touchOV(h.n);autoMap();LS.set('over.'+C.key,OV);hzCache={};editing=null;$('#banner').hidden=true;const k=[o.tee,o.gc].filter(Boolean);k.forEach(p=>elevOf(p).then(()=>{saveElev();render()}));drawHole(true);toast('Hole '+h.n+' saved'+(o.gp?'':' · trace the green edge later for exact front/back'))}
+  OV[h.n]=o;touchOV(h.n);autoMap();LS.set('over.'+C.key,OV);hzCache={};editing=null;$('#banner').hidden=true;const k=[o.tee,o.gc].filter(Boolean);k.forEach(p=>elevOf(p).then(()=>{saveElev();render()}));drawHole(true);const nI=(hi+1)%C.holes.length,nH=H(nI);
+  if(!e.only&&!nH.gc)toast('Hole '+h.n+' saved','Map hole '+nH.n+' →',()=>{setHole(nI);startEdit()},6000);else toast('Hole '+h.n+' saved'+(o.gp?'':' · trace the green edge later for exact front/back'))}
 
 /* ---------- modal & tabs ---------- */
 let modalOnClose=null;
@@ -1705,7 +1710,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='56';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='57';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&!DEMO&&!round.code&&!anyScores(round)&&idleFor()>EMPTY_IDLE){LS.del('last');newRound(true);hi=0;round.hole=0;saveRound();choosePlay()}
   else if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
