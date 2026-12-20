@@ -508,9 +508,9 @@ async function findCard(c){if(c.ogaId){const d=await ogaJ('/api/v1/courses/'+enc
   let pick=null;for(const q of [c.name,simple]){if(pick||!q)continue;try{const j=await ogaJ('/v1/courses/search?q='+encodeURIComponent(q));const cs=(j.courses||[]).filter(x=>x.latitude!=null&&(!ct||near(x)<5000)).sort((a,b)=>near(a)-near(b));if(cs.length)pick=cs[0]}catch(e){}}
   if(!pick&&ct){try{const j=await ogaJ(`/api/v1/courses/search?lat=${ct[0]}&lng=${ct[1]}&radius_mi=2`);const cs=(j.courses||[]).filter(x=>x.latitude!=null&&near(x)<2500).sort((a,b)=>near(a)-near(b));if(cs.length)pick=cs[0]}catch(e){}}
   if(!pick)return null;const d=await ogaJ('/api/v1/courses/'+encodeURIComponent(pick.id));return ogaCard(d.course||d)}
-async function loadScorecard(c){if(!c||PRESETS.some(p=>p.key===c.key)||c.scTry&&Date.now()-c.scTry<7*864e5)return;c.scTry=Date.now();
+async function loadScorecard(c){if(!c||PRESETS.some(p=>p.key===c.key)||c.sc&&c.scTry&&Date.now()-c.scTry<7*864e5)return;const recent=c.scTry&&Date.now()-c.scTry<7*864e5;if(!recent)c.scTry=Date.now();
   let k=null;try{const j=await (await fetchT('/api/scorecard?key='+encodeURIComponent(c.key),{},10000)).json();k=j.card;
-    if(!k&&!j.known){try{k=await findCard(c)}catch(e){k=null}fetchT('/api/scorecard',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:c.key,card:k})},10000).catch(()=>{})}}catch(e){}
+    if(!k&&!j.known&&!recent){try{k=await findCard(c)}catch(e){k=null}fetchT('/api/scorecard',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({key:c.key,card:k})},10000).catch(()=>{})}}catch(e){}
   if(!k||!k.par||!k.par.length||C!==c){LS.set('course.'+c.key,c);if(k&&k.par&&C!==c){}return}applyCard(c,k)}
 function applyCard(c,k){const n=k.par.length;if(n>c.holes.length+9&&c.osmHoles)return;
   for(let i=0;i<n;i++){if(!c.holes[i])c.holes[i]={n:i+1,par:4,hcp:null,line:null,tee:null,gc:null,gp:null};c.holes[i].par=k.par[i];if(k.hcp)c.holes[i].hcp=k.hcp[i]}
@@ -1436,6 +1436,7 @@ window.addEventListener('resize',()=>{if(DEMO&&DEMO.step>=0)coachGo(DEMO.step)})
 const ADMIN_ID='4fabca81-fdce-42ff-bf22-28705da40eb4';
 /* ---------- what's new ---------- */
 const CHANGES=[
+ {v:'56',d:'Dec 20, 2026',t:'Scorecards show up sooner',i:['If a course had no scorecard when you first opened it and one gets added later, the app now picks it up the next time you open the course']},
  {v:'55',d:'Dec 13, 2026',t:'Demo fixes',i:['Leaving the Play page pauses the demo tour, and it picks up where you left off when you come back','New ✕ on the yellow demo bar to exit the demo any time']},
  {v:'54',d:'Dec 12, 2026',t:'Fresh demo tour',i:['The demo hole now shows off trackpad aiming, Plan, Glance scoring, the swipe-down card, changing courses and group games']},
  {v:'53',d:'Dec 12, 2026',t:'Scores land on the right hole',i:['Walked to the next tee before entering your score? Scoring now goes to the hole you just finished (it says HOLE 16 in yellow). Keep tapping + or − to fix it; a few seconds after your last tap, scoring moves to the hole you are on','Fixed a bug where editing one hole on the Scorecard could change other holes you had opened earlier']},
@@ -1704,7 +1705,7 @@ $('#searchF').onsubmit=async e=>{e.preventDefault();const q=$('#searchQ').value.
 
 /* ---------- wake lock & boot ---------- */
 let wl=null;async function wake(){if(!S.wake){if(wl){try{wl.release()}catch(e){}wl=null}return}if(!('wakeLock' in navigator)||wl)return;try{wl=await navigator.wakeLock.request('screen');wl.addEventListener('release',()=>wl=null)}catch(e){}}
-const VER='55';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
+const VER='56';async function checkUpdate(){try{const r=await fetch('./?u='+Date.now(),{cache:'no-store'});const t=await r.text();const m=t.match(/const VER='(\d+)'/);if(m&&m[1]!==VER&&!editing&&!dragging)location.reload()}catch(e){}}
 document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible'&&C&&round&&!DEMO&&!round.code&&!anyScores(round)&&idleFor()>EMPTY_IDLE){LS.del('last');newRound(true);hi=0;round.hole=0;saveRound();choosePlay()}
   else if(document.visibilityState==='visible'&&C&&round&&roundStale(round)){const had=archiveRound(round);newRound(true);hi=0;drawHole(true);if(had)toast('Welcome back. Your last round was saved to Past rounds.',null,null,4500);choosePlay()}
   if(document.visibilityState==='visible'){checkUpdate();wake();if(!wx||Date.now()-wx.at>9*60000)loadWx()}});
